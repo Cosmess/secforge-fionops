@@ -8,9 +8,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-22
 
-**Onde paramos:** fundação da documentação (PR #1), F0 (PR #2) e F1 (PR #3) mergeadas. F2 (desperdício) entregue na PR #4: seis scanners de inventário com os filtros de precondição da SPEC §5.1, Compute Optimizer e Cost Optimization Hub, consolidação em `analysis/waste.py` e `secforge-finops waste` em Markdown e JSON.
+**Onde paramos:** fundação da documentação (PR #1), F0 (PR #2), F1 (PR #3) e F2 (PR #4) mergeadas. F3 (anomalias e agentes) entregue na PR #5: Cost Anomaly Detection e baseline própria (mediana + MAD), correlação com CloudTrail, `LLMProvider` com o SDK `anthropic` 2.x, agentes `analyst` e `reporter` com placeholders e `secforge-finops anomalies --explain`.
 
-**Próximo passo:** F3 (anomalias e agentes): `GetAnomalies` do Cost Anomaly Detection (sem criar monitors) e baseline própria (mediana + MAD) em `analysis/`, correlação com CloudTrail (`LookupEvents`, conteúdo não confiável), `LLMProvider` com os agentes `analyst` e `reporter` usando placeholders (ADR-0004) e `secforge-finops anomalies --explain`. Sem chave do LLM, o comando funciona sem explicações. Testes com Stubber e um provider falso; nenhum teste chama a API do LLM.
+**Próximo passo:** F4 (notificações): notifiers console, e-mail (SMTP ou SES), Microsoft Teams (webhook do Workflows com Adaptive Card) e Slack (só mensagem), templates `jinja2` com snapshot, e `secforge-finops run --daily | --weekly` reunindo `report`, `anomalies` e `waste` pelo `pipeline.py`. Falha de um canal não derruba os outros e deixa a saída em 4. O resumo do `reporter` já existe para anomalias; para o relatório diário, montar os valores de placeholder a partir do `ReportData`.
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
@@ -27,7 +27,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 | F0 — Fundação | Concluída | #2 |
 | F1 — Custos | Concluída | #3 |
 | F2 — Desperdício | Concluída | #4 |
-| F3 — Anomalias e agentes | Não iniciada | — |
+| F3 — Anomalias e agentes | Concluída | #5 |
 | F4 — Notificações | Não iniciada | — |
 | F5 — MCP server | Não iniciada | — |
 | F6 — Skill, onboarding e diagnóstico | Não iniciada | — |
@@ -163,3 +163,43 @@ CI da PR #4 ([run 51117769196](https://github.com/Cosmess/secforge-fionops/actio
 Particularidades do moto 5.2.7 encontradas nos testes: `describe_target_groups(LoadBalancerArn=...)` responde `TargetGroupNotFound` (o scanner lista todos os target groups uma vez, o que também economiza chamadas); `register_image` ignora o mapeamento de blocos informado e cria um snapshot próprio; a conta já vem com muitos snapshots próprios, então os testes filtram por ID.
 
 Não verificado: execução contra uma conta AWS real e a forma exata das respostas do Compute Optimizer e do Cost Optimization Hub, que o moto não cobre; os testes usam Stubber, que valida parâmetros e respostas contra o modelo de serviço do botocore, mas não o conteúdo real. Os preços de referência não foram conferidos contra a Price List API (ADR-0009).
+
+### 2026-12-22 — F3: anomalias e agentes
+
+Entregue:
+
+- Dependências: `anthropic` 2.25.0 (runtime, Apache-2.0; traz `httpx2`); `boto3-stubs[cloudtrail]` (dev).
+- `collectors/anomalies.py`: `GetAnomalyMonitors` e `GetAnomalies` (cobrados como Cost Explorer, em cache de 1 h), `double` convertido pelo texto, `End` inclusivo da AWS virando `Period` exclusivo, causas raiz como contribuintes e anomalias com `Feedback = NO` descartadas. Sem monitor, aviso e só a baseline.
+- `collectors/cloudtrail.py`: `LookupEvents` só de escrita (`ReadOnly = false`), filtrado pela origem do serviço (mapeamento explícito), teto de eventos e texto limpo de caracteres de controle.
+- `collectors/cost_explorer.py`: agrupamento por `USAGE_TYPE` e filtro por `SERVICE`.
+- `analysis/anomalies.py` (ADR-0011): baseline por mediana e MAD com z-score robusto, dias seguidos unidos, mínimos de impacto, unificação com a AWS, contribuintes por tipo de uso e valores formatados para os placeholders.
+- `agents/` (ADR-0010): `LLMProvider` e `AnthropicProvider` (saída estruturada, `effort`, fallback `server-side-fallback-2026-07-01`, erros traduzidos sem a chave), `TokenBudget`, `ask_json` com uma nova tentativa, `placeholders` (nenhum dígito, link ou marcação fora de placeholder), `analyst` e `reporter`, prompts versionados em `agents/prompts/`.
+- `pipeline.anomaly_report` e CLI `secforge-finops anomalies [--days N] [--explain] [--format md|json] [--config]`, com saída 3 se houver anomalia e 4 se parcial; tokens do LLM mostrados no fim. `anomalies --help` no smoke da CI.
+- Config: `anomalies.detection_days`, `z_threshold`, `max_explained`, `cloudtrail_max_events`; `llm.model`, `llm.effort`, `llm.timeout_seconds`.
+- Testes de arquitetura: só `agents/llm.py` importa `anthropic`/`httpx2`; `agents/` não importa boto3, subprocess nem socket. O conftest apaga `ANTHROPIC_API_KEY` em todo teste.
+- Modelo de ameaças: T14 (texto injetado vira link ou instrução no relatório) e T10 atualizada.
+
+Critérios de aceite da SPEC §14:
+
+- LLM mockado em teste: `tests/unit/agents/fakes.py` (provider falso) em `test_analyst.py` e `test_anomalies_cli.py`; o provider real em `test_llm.py` com transporte `httpx2` falso, que confere o corpo enviado (`output_config` com JSON Schema, `fallbacks: "default"`, sem tools nem `temperature`).
+- Nenhum dígito fora de placeholder: `test_placeholders.py::test_rejected_texts` e `test_digits_in_other_numeral_systems_are_rejected`; `test_analyst.py::test_digit_in_text_triggers_one_retry_with_the_reason`, `TestReporter::test_digits_are_rejected_then_retried` e `test_gives_up_after_second_failure`; de ponta a ponta, `test_anomalies_cli.py::test_llm_failure_keeps_report`.
+- `anomalies --explain` de ponta a ponta: `test_anomalies_cli.py::test_explained_report_markdown` (snapshot em `tests/unit/__snapshots__/test_anomalies_cli.ambr`), sem chave (`test_without_key_report_has_no_explanations`) e parcial com CloudTrail ou Cost Explorer falhando.
+
+Evidência local (macOS, Python 3.14.7):
+
+```text
+$ .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
+All checks passed!
+81 files already formatted
+$ .venv/bin/mypy
+Success: no issues found in 79 source files
+$ .venv/bin/pytest -q
+249 passed in 23.71s
+$ .venv/bin/bandit -q -c pyproject.toml -r src; echo $?
+0
+$ secforge-finops anomalies --explain -c config/finops.example.yaml   # sem profile configurado
+erro: não foi possível abrir o profile 'secforge-finops-reader': The config profile (secforge-finops-reader) could not be found. Crie-o com `aws configure sso` (ou ajuste aws.profile na configuração).
+Chamadas pagas nesta execução: Cost Explorer 0 (cache: 0)
+```
+
+Não verificado: execução contra uma conta AWS real e contra a API real do LLM (sem credenciais neste ambiente; os testes nunca chamam nenhuma das duas). As respostas da AWS foram testadas com Stubber, que valida a forma contra o modelo do botocore; o pedido ao LLM foi conferido contra os tipos do SDK 2.25.0 (mypy) e o corpo HTTP gerado por ele, não contra uma resposta real do servidor.
