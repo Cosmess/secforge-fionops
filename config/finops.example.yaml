@@ -1,0 +1,53 @@
+# Exemplo de configuração do SecForge FinOps (docs/SPEC.md §8).
+# Copie para ~/.secforge-finops/finops.yaml e ajuste. Nunca commite o arquivo real.
+# Segredos não ficam aqui: os campos *_env guardam só o NOME da variável de ambiente.
+
+aws:
+  profile: secforge-finops-reader     # ou um profile de SSO
+  reader_role_name: secforge-finops-reader     # assumida nas contas-membro
+  executor_role_name: secforge-finops-executor
+  executor_external_id_env: SECFORGE_FINOPS_EXECUTOR_EXTERNAL_ID
+  regions: [us-east-1, sa-east-1]
+  accounts: []                        # vazio = conta atual; lista de IDs; ou "auto" (Organizations)
+  ce_max_calls_per_run: 50            # cada chamada da Cost Explorer é cobrada
+  cloudwatch_max_metrics_per_run: 2000  # GetMetricData também é cobrado
+
+currency:
+  display: BRL                        # conversão só para exibição; a AWS fatura em USD
+  rate_source: manual                 # manual | env
+  manual_rate: null                   # ex.: "5.40"
+
+report:
+  top_n_services: 10
+  cost_allocation_tags: [team, env, cost-center]
+
+anomalies:
+  min_impact_usd: 20
+  min_impact_pct: 15
+  lookback_days: 30
+
+waste:
+  snapshot_max_age_days: 90
+  ebs_unattached_min_days: 7
+  ec2_idle_cpu_pct: 3
+  ec2_idle_days: 14
+
+remediation:
+  enabled: false                      # desligado até o Bloco B (ADR-0006)
+  enabled_playbooks: [ebs_snapshot_and_delete, eip_release, ec2_stop]
+  protected_tag_key: finops:protected
+  approval_ttl_hours: 24
+
+approvers:
+  slack_user_ids: []
+
+notifications:
+  slack:  { enabled: false, channel: "#finops", bot_token_env: SLACK_BOT_TOKEN, app_token_env: SLACK_APP_TOKEN }
+  teams:  { enabled: false, webhook_url_env: TEAMS_WEBHOOK_URL }
+  email:  { enabled: false, mode: smtp, to: [], from: "", smtp_host_env: SMTP_HOST }
+
+llm:
+  provider: anthropic
+  model_env: SECFORGE_FINOPS_LLM_MODEL
+  api_key_env: ANTHROPIC_API_KEY      # opcional: sem ela, tudo roda sem explicações
+  max_input_tokens_per_run: 60000
