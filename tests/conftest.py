@@ -40,7 +40,7 @@ def fake_session() -> boto3.session.Session:
 
 @pytest.fixture(autouse=True)
 def _isolated_aws_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Garante que nenhum teste use profile, credencial ou estado real."""
+    """Garante que nenhum teste use profile, credencial, chave de LLM ou estado real."""
     for var in ("AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "aws-config-inexistente"))
@@ -48,6 +48,10 @@ def _isolated_aws_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("SECFORGE_FINOPS_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("SECFORGE_FINOPS_CONFIG", raising=False)
     monkeypatch.delenv("SECFORGE_FINOPS_FX_RATE", raising=False)
+    # Nenhum teste chama a API do LLM (SPEC §15).
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    monkeypatch.delenv("SECFORGE_FINOPS_LLM_MODEL", raising=False)
 
 
 @pytest.fixture
