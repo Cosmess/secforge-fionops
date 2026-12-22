@@ -29,10 +29,10 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F2 — Desperdício
 
-- [ ] Scanners: EBS solto, snapshots antigos, EIP sem associação, EC2 ocioso, NAT parado, ELB sem target
-- [ ] Filtros de precondição da SPEC §5.1 nos scanners
-- [ ] Compute Optimizer e Cost Optimization Hub, com opt-in desativado virando finding informativo
-- [ ] `secforge-finops waste`
+- [x] Scanners: EBS solto, snapshots antigos, EIP sem associação, EC2 ocioso, NAT parado, ELB sem target
+- [x] Filtros de precondição da SPEC §5.1 nos scanners
+- [x] Compute Optimizer e Cost Optimization Hub, com opt-in desativado virando finding informativo
+- [x] `secforge-finops waste`
 
 ### F3 — Anomalias e agentes
 

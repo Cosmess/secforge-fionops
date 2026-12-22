@@ -8,9 +8,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-22
 
-**Onde paramos:** fundação da documentação (PR #1) e F0 (PR #2) mergeadas. F1 (relatório de custos) mergeada na PR #3: sessões AWS de leitura, orçamento de chamadas pagas, cache SQLite, collector da Cost Explorer, agregações em `Decimal` e `secforge-finops report` em Markdown e JSON.
+**Onde paramos:** fundação da documentação (PR #1), F0 (PR #2) e F1 (PR #3) mergeadas. F2 (desperdício) entregue na PR #4: seis scanners de inventário com os filtros de precondição da SPEC §5.1, Compute Optimizer e Cost Optimization Hub, consolidação em `analysis/waste.py` e `secforge-finops waste` em Markdown e JSON.
 
-**Próximo passo:** F2 (desperdício): scanners de inventário (EBS solto, snapshots antigos, EIP sem associação, EC2 ocioso, NAT parado, ELB sem target) com os filtros de precondição da SPEC §5.1, Compute Optimizer e Cost Optimization Hub (opt-in ausente vira finding informativo) e `secforge-finops waste`. Testes com `moto`. Usar `AwsSessions.reader_session(conta)` para o inventário por conta e cobrar `GetMetricData` no `CallBudget` (`PaidApi.CLOUDWATCH_METRICS`, por métrica).
+**Próximo passo:** F3 (anomalias e agentes): `GetAnomalies` do Cost Anomaly Detection (sem criar monitors) e baseline própria (mediana + MAD) em `analysis/`, correlação com CloudTrail (`LookupEvents`, conteúdo não confiável), `LLMProvider` com os agentes `analyst` e `reporter` usando placeholders (ADR-0004) e `secforge-finops anomalies --explain`. Sem chave do LLM, o comando funciona sem explicações. Testes com Stubber e um provider falso; nenhum teste chama a API do LLM.
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
@@ -26,7 +26,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 | Fundação da documentação | Concluída | #1 |
 | F0 — Fundação | Concluída | #2 |
 | F1 — Custos | Concluída | #3 |
-| F2 — Desperdício | Não iniciada | — |
+| F2 — Desperdício | Concluída | #4 |
 | F3 — Anomalias e agentes | Não iniciada | — |
 | F4 — Notificações | Não iniciada | — |
 | F5 — MCP server | Não iniciada | — |
@@ -119,3 +119,45 @@ Chamadas pagas nesta execução: Cost Explorer 0 (cache: 0)
 CI da PR #3 ([run 51106243755](https://github.com/Cosmess/secforge-fionops/actions/runs/51106243755)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências e Varredura de segredos, todos `pass`.
 
 Não verificado: execução contra uma conta AWS real (não há credencial neste ambiente). Fica para o operador; um teste `pytest -m live` entra quando houver conta de laboratório.
+
+### 2026-12-22 — F2: desperdício
+
+Entregue:
+
+- Dependências: boto3-stubs com `autoscaling`, `cloudwatch`, `compute-optimizer`, `cost-optimization-hub`, `ec2`, `elb`, `elbv2` e `organizations`; `moto[ec2,elb,elbv2,cloudwatch,autoscaling,organizations]` 5.2.7 (dev).
+- `models.py`: `Finding` ganhou `resource_id` e `source` (`scanner`, `compute_optimizer`, `cost_optimization_hub`, `system`); novos tipos `hub_recommendation` e `scan_failed`.
+- `collectors/inventory/`: `ebs` (volume `available` há mais de N dias), `snapshots` (próprios e antigos; bloqueados se usados por AMI, criados pelo Backup ou DLM, ou compartilhados), `eip` (sem associação nem interface; bloqueado com PTR), `ec2_idle` (CPU máxima diária abaixo do limite com 80% dos dias com dado; bloqueado por tag de proteção, ASG/EKS/ECS/Beanstalk/EMR/Batch, spot, instance store, `DisableApiStop`), `nat` (zero `BytesOutToDestination`) e `elb` (v2 e Classic sem target). NAT e ELB não têm playbook na v1 e nunca são acionáveis.
+- `collectors/inventory/metrics.py`: `GetMetricData` em lotes de até 500 métricas, cobradas no `CallBudget` antes de cada lote.
+- `collectors/compute_optimizer.py` e `collectors/optimization_hub.py`: sem opt-in, um achado informativo `opt_in_missing`; com opt-in, recomendações com a estimativa da AWS (só USD).
+- `collectors/waste_runner.py`: contas de `aws.accounts` (lista, `auto` via Organizations, ou a conta atual) × regiões; conta inacessível vira `account_unreachable` e scanner com erro vira `scan_failed`, sem derrubar a varredura.
+- `analysis/prices.py` (ADR-0009) e `analysis/waste.py`: unificação por ARN (o achado do scanner prevalece e herda a estimativa da AWS se não tiver uma), mínimo de economia, ordem por economia, totais e `partial`.
+- CLI: `secforge-finops waste [--min-savings N] [--format md|json] [--config]`, com saída 3 se houver achados e 4 se a varredura for parcial. `waste --help` entrou no smoke da CI.
+- Config: `waste.min_savings_usd` e `waste.prices`.
+
+Critérios de aceite da SPEC §14:
+
+- Testes com moto: `tests/unit/collectors/test_inventory.py` (25 testes, um ou mais por scanner e por bloqueio).
+- Opt-in desativado vira finding informativo: `test_recommendations.py::TestComputeOptimizer::test_opt_in_required_is_not_enrolled`, `test_waste_cli.py::test_unreachable_account_makes_scan_partial` (tipos `account_unreachable` e `opt_in_missing` no JSON) e `test_waste.py::test_opt_in_alone_is_not_partial`.
+- EC2 em ASG ou spot nunca acionável: `TestEc2Idle::test_blocked_instances[...Auto Scaling Group]` e `[...spot]`.
+- Snapshot de AMI ou do Backup nunca acionável: `TestSnapshots::test_snapshot_behind_ami_is_blocked` e `test_backup_and_dlm_snapshots_are_blocked`.
+
+Evidência local (macOS, Python 3.14.7):
+
+```text
+$ .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
+All checks passed!
+62 files already formatted
+$ .venv/bin/mypy
+Success: no issues found in 62 source files
+$ .venv/bin/pytest -q
+177 passed in 20.69s
+$ .venv/bin/bandit -q -c pyproject.toml -r src; echo $?
+0
+$ secforge-finops waste -c config/finops.example.yaml   # sem profile configurado
+erro: não foi possível abrir o profile 'secforge-finops-reader': The config profile (secforge-finops-reader) could not be found. Crie-o com `aws configure sso` (ou ajuste aws.profile na configuração).
+Chamadas pagas nesta execução: Cost Explorer 0 (cache: 0)
+```
+
+Particularidades do moto 5.2.7 encontradas nos testes: `describe_target_groups(LoadBalancerArn=...)` responde `TargetGroupNotFound` (o scanner lista todos os target groups uma vez, o que também economiza chamadas); `register_image` ignora o mapeamento de blocos informado e cria um snapshot próprio; a conta já vem com muitos snapshots próprios, então os testes filtram por ID.
+
+Não verificado: execução contra uma conta AWS real e a forma exata das respostas do Compute Optimizer e do Cost Optimization Hub, que o moto não cobre; os testes usam Stubber, que valida parâmetros e respostas contra o modelo de serviço do botocore, mas não o conteúdo real. Os preços de referência não foram conferidos contra a Price List API (ADR-0009).

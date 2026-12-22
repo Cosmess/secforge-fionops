@@ -60,6 +60,32 @@ uv run secforge-finops report --period 7d --by tag:team --format json
 - **Saída:** o Markdown mascara IDs de conta (`****1234`); o JSON traz valores com precisão total, como texto.
 - **Códigos de saída:** 0 ok, 1 erro (credencial, permissão, limite de chamadas), 2 uso incorreto.
 
+## Desperdício (já disponível, a partir do código-fonte)
+
+```bash
+uv run secforge-finops waste                        # todas as contas e regiões da configuração
+uv run secforge-finops waste --min-savings 50       # só achados de US$ 50/mês para cima
+uv run secforge-finops waste --format json          # para automação
+```
+
+Somente leitura: a varredura não altera nada na conta. Cada achado diz se é **acionável** (candidato a um playbook da `v0.2.0`) ou por que não é.
+
+| Achado | Critério | Não acionável quando |
+|---|---|---|
+| Volume EBS solto | `available` há mais de `waste.ebs_unattached_min_days` dias | Tag de proteção; criado há pouco |
+| Snapshot antigo | Seu, com mais de `waste.snapshot_max_age_days` dias | Usado por AMI, criado pelo AWS Backup ou DLM, compartilhado com outra conta |
+| Elastic IP sem uso | Sem associação e sem interface de rede | Tem registro reverso (PTR) |
+| EC2 ocioso | CPU máxima diária abaixo de `waste.ec2_idle_cpu_pct` por `waste.ec2_idle_days` dias | Gerenciado por ASG, EKS, ECS, Beanstalk, EMR ou Batch; spot; instance store; `DisableApiStop` |
+| NAT Gateway parado | Zero bytes de saída no período | Sempre (sem playbook na v1) |
+| Load balancer sem target | Sem target registrado (ALB, NLB, GWLB e Classic) | Sempre (sem playbook na v1) |
+| Recomendações da AWS | Compute Optimizer (instâncias superdimensionadas) e Cost Optimization Hub | Sempre: são indicações para revisar |
+
+- **Recomendações da AWS:** dependem de opt-in na conta. Sem ele, a ferramenta avisa e segue; não ativa nada sozinha. Uma recomendação sobre um recurso que um scanner já achou vira um único achado.
+- **Estimativas:** volumes, snapshots, IPs, NAT e load balancers usam preços de referência de `us-east-1` ([ADR-0009](docs/adr/0009-precos-de-referencia-para-desperdicio.md)), que você pode corrigir em `waste.prices`. EC2 ocioso sai sem estimativa. Achados abaixo de `waste.min_savings_usd` (padrão US$ 10) ficam fora da lista, e o relatório diz quantos.
+- **Custo da própria ferramenta:** `GetMetricData` é cobrado por métrica; a contagem aparece no fim e o limite é `aws.cloudwatch_max_metrics_per_run`.
+- **Permissões:** as ações de inventário de [`config/iam/reader-policy.json`](config/iam/reader-policy.json). Com `aws.accounts`, cada conta-membro é lida pela role reader; uma conta inacessível vira aviso, não erro.
+- **Códigos de saída:** 0 sem achados, 3 com achados acima do mínimo, 4 varredura parcial (conta inacessível ou scanner que falhou), 1 erro.
+
 ## Começo rápido (quando a `v0.1.0` sair)
 
 ```bash
