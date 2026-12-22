@@ -6,7 +6,7 @@ Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família S
 
 [![License: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** em construção. A especificação está pronta e nenhuma fase de código foi entregue ainda. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada abaixo funciona até constar lá como concluído.
+> **Status:** em construção. A especificação está pronta e a F0 (fundação: pacote, modelos, configuração, CLI mínima e CI) foi entregue; os comandos de custo, desperdício e anomalias ainda não existem. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada abaixo funciona até constar lá como concluído.
 
 ## O que ele vai fazer
 

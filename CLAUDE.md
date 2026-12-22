@@ -22,7 +22,7 @@ Agente de FinOps para AWS da família SecForge: relatório de custos, anomalias 
 
 ## Estado
 
-Fase atual: fundação da documentação. Nenhuma fase de código concluída. Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
+Fase atual: F0 (fundação) entregue; próxima é a F1 (custos). Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
 
 ## Fluxo de trabalho
 
@@ -54,4 +54,16 @@ Fase atual: fundação da documentação. Nenhuma fase de código concluída. Na
 
 ## Comandos
 
-Ainda não há código. Esta seção recebe os comandos reais a partir da F0.
+```bash
+uv sync --locked                                   # ambiente com o grupo dev
+uv run ruff check src tests                        # lint
+uv run ruff format --check src tests               # formatação
+uv run mypy                                        # tipos (modo estrito)
+uv run pytest                                      # testes (o marcador `live` fica fora por padrão)
+uv run bandit -q -c pyproject.toml -r src          # análise estática de segurança
+uv run secforge-finops --help
+uv run secforge-finops version
+uv run secforge-finops config validate --path config/finops.example.yaml
+```
+
+Sem `uv` global (ver `docs/progress.md`, particularidades do ambiente), use as ferramentas de `.venv/bin/`.

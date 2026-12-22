@@ -8,13 +8,14 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F0 — Fundação
 
-- [ ] Pacote `secforge_finops` com `pyproject.toml`, `uv.lock`, Ruff, mypy estrito e pytest
-- [ ] Estrutura de diretórios da SPEC §4
-- [ ] `config.py`: carrega `finops.yaml` e variáveis de ambiente, com validação
-- [ ] `models.py`: `Money`, `CostRecord`, `Anomaly`, `Finding`, `ActionPlan`, `Approval` e afins
-- [ ] `config/finops.example.yaml`
-- [ ] CLI com `--help` e `version`
-- [ ] pre-commit (Ruff, gitleaks) e CI no GitHub Actions (lint, tipos, testes, bandit, pip-audit, gitleaks), actions fixadas por SHA
+- [x] Pacote `secforge_finops` com `pyproject.toml`, `uv.lock`, Ruff, mypy estrito e pytest
+- [x] Estrutura de diretórios da SPEC §4 (camadas vazias, documentadas com a fase que as preenche)
+- [x] `config.py`: carrega `finops.yaml` (argumento, `SECFORGE_FINOPS_CONFIG` ou `~/.secforge-finops/`), com validação
+- [x] `models.py`: `Money`, `Period`, `CostRecord`, `Anomaly`, `Finding`, `ActionPlan`, `Approval`, `ExitCode`
+- [x] `config/finops.example.yaml`
+- [x] CLI com `--help`, `version` e `config validate`
+- [x] Testes de arquitetura: boto3 só em `aws/`, `collectors/` e no executor; `analysis/` sem I/O; nada de `float` para dinheiro
+- [x] pre-commit (Ruff, gitleaks) e CI no GitHub Actions (lint, tipos, testes, bandit, pip-audit, gitleaks), actions fixadas por SHA
 
 ### F1 — Custos
 
