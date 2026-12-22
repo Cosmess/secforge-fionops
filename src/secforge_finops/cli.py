@@ -23,6 +23,7 @@ from typing import Annotated
 import typer
 
 from secforge_finops import __version__
+from secforge_finops.agents.llm import LLMProvider, provider_from_config
 from secforge_finops.analysis.periods import PeriodError
 from secforge_finops.aws.budget import BudgetExceededError, CallBudget, PaidApi
 from secforge_finops.aws.session import AwsSessionError, AwsSessions
@@ -36,8 +37,10 @@ from secforge_finops.config import (
     state_dir,
 )
 from secforge_finops.models import ExitCode
-from secforge_finops.pipeline import ReportError, cost_report, waste_report
+from secforge_finops.pipeline import ReportError, anomaly_report, cost_report, waste_report
 from secforge_finops.render import (
+    render_anomalies_json,
+    render_anomalies_markdown,
     render_json,
     render_markdown,
     render_waste_json,
@@ -82,6 +85,13 @@ def _default_sessions(config: FinOpsConfig) -> AwsSessions:
 
 
 sessions_factory: Callable[[FinOpsConfig], AwsSessions] = _default_sessions
+
+
+def _default_llm(config: FinOpsConfig) -> LLMProvider | None:
+    return provider_from_config(config.llm)
+
+
+llm_factory: Callable[[FinOpsConfig], LLMProvider | None] = _default_llm
 
 app = typer.Typer(
     name="secforge-finops",
@@ -233,6 +243,82 @@ def waste(
     if data.partial:
         raise typer.Exit(ExitCode.PARTIAL)
     if data.findings:
+        raise typer.Exit(ExitCode.THRESHOLD_EXCEEDED)
+
+
+@app.command()
+def anomalies(
+    days: Annotated[
+        int | None,
+        typer.Option(
+            "--days",
+            help="Dias de histórico (AWS e referência da baseline). Padrão: lookback_days.",
+            min=7,
+            max=365,
+        ),
+    ] = None,
+    explain_flag: Annotated[
+        bool,
+        typer.Option(
+            "--explain",
+            help="Explica as maiores anomalias com o LLM (exige a chave em llm.api_key_env).",
+        ),
+    ] = False,
+    output_format: Annotated[
+        OutputFormat, typer.Option("--format", help="Formato de saída.")
+    ] = OutputFormat.MD,
+    config_path: ConfigOption = None,
+) -> None:
+    """Anomalias de custo: Cost Anomaly Detection e baseline própria, sem alterar nada.
+
+    Sai com 3 se houver anomalia acima dos mínimos e com 4 se o relatório for parcial.
+    """
+    config = _load(config_path)
+    budget = _budget(config)
+    cache = CacheStore(state_dir() / "cache.db", clock=clock)
+    try:
+        sessions = sessions_factory(config)
+        collector = CostExplorerCollector(
+            sessions.cost_explorer(),
+            cache=cache,
+            budget=budget,
+            clock=clock,
+            scope=sessions.caller_account(),
+        )
+        data = anomaly_report(
+            config,
+            sessions,
+            collector,
+            budget,
+            clock=clock,
+            days=days,
+            explain_with=llm_factory(config) if explain_flag else None,
+            explain_requested=explain_flag,
+        )
+    except (AwsSessionError, BudgetExceededError, CostExplorerError) as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        typer.echo(budget.summary(), err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+    finally:
+        cache.close()
+
+    rendered = (
+        render_anomalies_json(data)
+        if output_format is OutputFormat.JSON
+        else render_anomalies_markdown(data)
+    )
+    typer.echo(rendered, nl=False)
+    typer.echo(budget.summary(), err=True)
+    if data.llm:
+        typer.echo(
+            f"LLM nesta execução: {data.llm['calls']} chamada(s), "
+            f"{data.llm['input_tokens']} tokens de entrada e "
+            f"{data.llm['output_tokens']} de saída",
+            err=True,
+        )
+    if data.partial:
+        raise typer.Exit(ExitCode.PARTIAL)
+    if data.anomalies:
         raise typer.Exit(ExitCode.THRESHOLD_EXCEEDED)
 
 

@@ -27,7 +27,11 @@ report:
 anomalies:
   min_impact_usd: 20
   min_impact_pct: 15
-  lookback_days: 30
+  lookback_days: 30                   # dias de referência da baseline e janela do Cost Anomaly Detection
+  detection_days: 3                   # dias fechados mais recentes avaliados pela baseline
+  z_threshold: 3.5                    # z-score robusto (mediana + MAD), ADR-0011
+  max_explained: 5                    # anomalias explicadas pelo LLM por execução
+  cloudtrail_max_events: 50           # eventos de escrita por anomalia enviados ao analyst
 
 waste:
   snapshot_max_age_days: 90
@@ -53,6 +57,9 @@ notifications:
 
 llm:
   provider: anthropic
+  model: claude-opus-5-5              # a variável de model_env, se definida, prevalece
   model_env: SECFORGE_FINOPS_LLM_MODEL
   api_key_env: ANTHROPIC_API_KEY      # opcional: sem ela, tudo roda sem explicações
+  effort: medium                      # low | medium | high
   max_input_tokens_per_run: 60000
+  timeout_seconds: 120

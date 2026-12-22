@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from mypy_boto3_ce import CostExplorerClient
 
 Granularity = Literal["DAILY", "MONTHLY"]
-GroupDimension = Literal["SERVICE", "LINKED_ACCOUNT", "REGION"]
+GroupDimension = Literal["SERVICE", "LINKED_ACCOUNT", "REGION", "USAGE_TYPE"]
 
 # A GetCostForecast usa outra grafia para as mesmas métricas.
 FORECAST_METRIC: dict[str, str] = {
@@ -106,7 +106,10 @@ class Forecast:
 
 
 def build_filter(
-    *, exclude_record_types: Sequence[str] = (), accounts: Sequence[str] = ()
+    *,
+    exclude_record_types: Sequence[str] = (),
+    accounts: Sequence[str] = (),
+    services: Sequence[str] = (),
 ) -> dict[str, Any] | None:
     """Monta o `Filter`. A Cost Explorer exige `And` só com duas ou mais expressões."""
     expressions: list[dict[str, Any]] = []
@@ -116,6 +119,8 @@ def build_filter(
         )
     if accounts:
         expressions.append({"Dimensions": {"Key": "LINKED_ACCOUNT", "Values": sorted(accounts)}})
+    if services:
+        expressions.append({"Dimensions": {"Key": "SERVICE", "Values": sorted(services)}})
     if not expressions:
         return None
     if len(expressions) == 1:
@@ -155,6 +160,8 @@ def _record_for_group(
         return CostRecord(period=period, amount=amount, service=key, estimated=estimated)
     if group_by.key == "LINKED_ACCOUNT":
         return CostRecord(period=period, amount=amount, account_id=key, estimated=estimated)
+    if group_by.key == "USAGE_TYPE":
+        return CostRecord(period=period, amount=amount, usage_type=key, estimated=estimated)
     return CostRecord(period=period, amount=amount, region=key or None, estimated=estimated)
 
 
@@ -180,13 +187,18 @@ class CostExplorerCollector:
     def _cost_ttl(self, period: Period) -> timedelta:
         return TTL_CLOSED_DAYS if period.end <= self._today() else TTL_CURRENT_DAY
 
-    def _paged(
+    @property
+    def client(self) -> CostExplorerClient:
+        return self._client
+
+    def paged(
         self,
         operation: str,
         call: Callable[..., Mapping[str, Any]],
         request: Mapping[str, Any],
         ttl: timedelta,
     ) -> list[dict[str, Any]]:
+        """Todas as páginas de uma operação paga, pelo cache e pelo orçamento."""
         key = cache_key(operation, request, self._scope)
         cached = self._cache.get(key)
         if cached is not None:
@@ -217,6 +229,7 @@ class CostExplorerCollector:
         group_by: GroupBy | None = None,
         exclude_record_types: Sequence[str] = (),
         accounts: Sequence[str] = (),
+        services: Sequence[str] = (),
     ) -> list[CostRecord]:
         request: dict[str, Any] = {
             "TimePeriod": {"Start": period.start.isoformat(), "End": period.end.isoformat()},
@@ -225,11 +238,13 @@ class CostExplorerCollector:
         }
         if group_by is not None:
             request["GroupBy"] = [group_by.as_request()]
-        expression = build_filter(exclude_record_types=exclude_record_types, accounts=accounts)
+        expression = build_filter(
+            exclude_record_types=exclude_record_types, accounts=accounts, services=services
+        )
         if expression is not None:
             request["Filter"] = expression
 
-        pages = self._paged(
+        pages = self.paged(
             "GetCostAndUsage", self._client.get_cost_and_usage, request, self._cost_ttl(period)
         )
         return list(self._parse_results(pages, metric, group_by))
@@ -278,7 +293,7 @@ class CostExplorerCollector:
         expression = build_filter(exclude_record_types=exclude_record_types, accounts=accounts)
         if expression is not None:
             request["Filter"] = expression
-        pages = self._paged(
+        pages = self.paged(
             "GetCostForecast", self._client.get_cost_forecast, request, TTL_CURRENT_DAY
         )
         total = pages[0].get("Total", {}) if pages else {}
@@ -293,7 +308,7 @@ class CostExplorerCollector:
             "TimePeriod": {"Start": period.start.isoformat(), "End": period.end.isoformat()},
             "Dimension": dimension,
         }
-        pages = self._paged(
+        pages = self.paged(
             "GetDimensionValues", self._client.get_dimension_values, request, TTL_DIMENSIONS
         )
         return sorted({item["Value"] for page in pages for item in page.get("DimensionValues", [])})
@@ -301,5 +316,5 @@ class CostExplorerCollector:
     def tag_keys(self, period: Period) -> list[str]:
         """Chaves de tag ativadas para alocação de custo no período."""
         request = {"TimePeriod": {"Start": period.start.isoformat(), "End": period.end.isoformat()}}
-        pages = self._paged("GetTags", self._client.get_tags, request, TTL_DIMENSIONS)
+        pages = self.paged("GetTags", self._client.get_tags, request, TTL_DIMENSIONS)
         return sorted({tag for page in pages for tag in page.get("Tags", [])})

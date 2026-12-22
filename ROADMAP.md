@@ -36,10 +36,10 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F3 — Anomalias e agentes
 
-- [ ] Anomalias do Cost Anomaly Detection e baseline própria (mediana + MAD)
-- [ ] Correlação com CloudTrail
-- [ ] `LLMProvider` + agentes `analyst` e `reporter` (com placeholders)
-- [ ] `secforge-finops anomalies --explain`
+- [x] Anomalias do Cost Anomaly Detection e baseline própria (mediana + MAD)
+- [x] Correlação com CloudTrail
+- [x] `LLMProvider` + agentes `analyst` e `reporter` (com placeholders)
+- [x] `secforge-finops anomalies --explain`
 
 ### F4 — Notificações
 

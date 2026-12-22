@@ -13,3 +13,5 @@ Cada decisão relevante fica registrada aqui, no formato do [modelo](0000-modelo
 | [0007](0007-nucleo-unico-com-varias-portas.md) | Núcleo único com várias portas, incluindo o modo Claude Code | Aceito |
 | [0008](0008-agregacoes-em-decimal-sem-polars.md) | Agregações em Python com Decimal, sem polars por ora | Aceito |
 | [0009](0009-precos-de-referencia-para-desperdicio.md) | Preços de referência para estimar o desperdício | Aceito |
+| [0010](0010-provider-de-llm-com-saida-estruturada.md) | Provider de LLM com saída estruturada, sem tools e com validação no código | Aceito |
+| [0011](0011-baseline-de-anomalias-mediana-e-mad.md) | Baseline própria de anomalias com mediana e MAD | Aceito |

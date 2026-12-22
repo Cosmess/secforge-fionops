@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from zoneinfo import ZoneInfo
 
+from secforge_finops.analysis.anomalies import AnomalyReport
 from secforge_finops.analysis.costs import ReportData, ReportLine
 from secforge_finops.analysis.formatting import (
     format_date,
@@ -20,7 +21,7 @@ from secforge_finops.analysis.formatting import (
 from secforge_finops.analysis.money import convert
 from secforge_finops.analysis.periods import LABELS
 from secforge_finops.analysis.waste import WasteReport
-from secforge_finops.models import Finding, FindingKind, Money, Period
+from secforge_finops.models import Anomaly, Finding, FindingKind, Money, Period
 
 GROUP_LABELS = {"service": "Serviço", "account": "Conta", "region": "Região"}
 GROUP_TITLES = {"service": "serviço", "account": "conta", "region": "região"}
@@ -28,6 +29,8 @@ GROUP_TITLES = {"service": "serviço", "account": "conta", "region": "região"}
 
 def _span(period: Period) -> str:
     # `end` é exclusivo; para pessoas, mostramos o último dia incluído.
+    if period.days == 1:
+        return format_date(period.start)
     last = period.end.toordinal() - 1
     return f"{format_date(period.start)} a {format_date(period.start.fromordinal(last))}"
 
@@ -208,4 +211,126 @@ def render_waste_markdown(report: WasteReport) -> str:
 
 
 def render_waste_json(report: WasteReport) -> str:
+    return report.model_dump_json(indent=2) + "\n"
+
+
+_MARKDOWN = str.maketrans({char: f"\\{char}" for char in "\\`*_[]<>|#"})
+
+
+def _prose(text: str) -> str:
+    """Texto do LLM (com valores vindos da AWS): uma linha, sem marcação ativa."""
+    return " ".join(text.split()).translate(_MARKDOWN)
+
+
+CONFIDENCE_LABELS = {"baixa": "baixa", "media": "média", "alta": "alta"}
+SOURCE_LABELS = {"aws": "AWS", "baseline": "baseline"}
+
+
+def _evidence_lines(report: AnomalyReport, anomaly: Anomaly, ids: tuple[str, ...]) -> list[str]:
+    contributors = {item.id: item for item in anomaly.contributors}
+    events = {
+        f"e{index}": event for index, event in enumerate(report.events.get(anomaly.id, ()), 1)
+    }
+    lines = []
+    for item_id in ids:
+        if item_id in contributors:
+            item = contributors[item_id]
+            impact = format_money(item.impact) if item.impact else "—"
+            lines.append(
+                f"  - {item_id}: {_cell(item.label)} ({impact}; {format_pct(item.share_pct)})"
+            )
+        elif item_id in events:
+            event = events[item_id]
+            who = f" por {_cell(event.username)}" if event.username else ""
+            lines.append(
+                f"  - {item_id}: {_cell(event.name)} em {_cell(event.source)}, "
+                f"{format_datetime(event.time)} UTC{who}"
+            )
+    return lines
+
+
+def render_anomalies_markdown(report: AnomalyReport) -> str:
+    generated = report.generated_at.astimezone(ZoneInfo(report.timezone))
+    sources = " + ".join(
+        {"aws": "Cost Anomaly Detection", "baseline": "baseline própria"}[source]
+        for source in report.sources
+    )
+    out = [
+        "# Anomalias de custo",
+        "",
+        f"Gerado em {format_datetime(generated)} ({report.timezone}) · fontes: "
+        f"{sources or 'nenhuma'} · AWS: {_span(report.window)} · baseline: dias "
+        f"{_span(report.detection)} contra {_span(report.baseline)}",
+        "",
+        "| Resumo | Valor |",
+        "|---|---|",
+        f"| Anomalias | {len(report.anomalies)} |",
+        f"| Impacto somado | {format_money(report.total_impact)} |",
+    ]
+    if report.summary:
+        out += [
+            "",
+            "## Resumo",
+            "",
+            _prose(report.summary),
+            "",
+            "_Texto escrito por LLM com placeholders; os números foram preenchidos pelo código._",
+        ]
+    out += [
+        "",
+        "## Anomalias",
+        "",
+        "| Serviço | Período | Esperado | Real | Impacto | Fonte |",
+        "|---|---|---:|---:|---:|---|",
+    ]
+    for anomaly in report.anomalies:
+        out.append(
+            f"| {_cell(anomaly.service or '(sem serviço)')} | {_span(anomaly.period)} | "
+            f"{format_money(anomaly.expected)} | {format_money(anomaly.actual)} | "
+            f"{format_money(anomaly.impact, signed=True)} ({format_pct(anomaly.impact_pct)}) | "
+            f"{SOURCE_LABELS[anomaly.source]} |"
+        )
+    if not report.anomalies:
+        out.append("| (nenhuma anomalia acima dos mínimos) | — | — | — | — | — |")
+
+    explained = [item for item in report.anomalies if item.id in report.explanations]
+    if explained:
+        out += ["", "## Explicações", ""]
+        for anomaly in explained:
+            explanation = report.explanations[anomaly.id]
+            out += [
+                f"### {_cell(anomaly.service or '(sem serviço)')}, {_span(anomaly.period)}",
+                "",
+                _prose(explanation.text),
+                "",
+                f"- Confiança: {CONFIDENCE_LABELS[explanation.confidence]}",
+            ]
+            if explanation.suggested_owner_tag:
+                out.append(
+                    f"- Tag para achar o responsável: `{_cell(explanation.suggested_owner_tag)}`"
+                )
+            evidence = _evidence_lines(report, anomaly, explanation.evidence)
+            if evidence:
+                out += ["- Evidências:", *evidence]
+            out.append("")
+        out.append(
+            "_Explicações geradas por LLM a partir dos números calculados e de eventos do "
+            "CloudTrail; confira antes de agir._"
+        )
+
+    notes = [
+        f"Mínimos: impacto de {format_money(Money(amount=report.min_impact_usd))} e "
+        f"{format_pct(report.min_impact_pct)} sobre o esperado.",
+        "Nada foi alterado na conta e nenhum monitor foi criado.",
+    ]
+    if report.below_minimum:
+        notes.append(f"{report.below_minimum} anomalia(s) abaixo dos mínimos ficaram fora.")
+    notes += list(report.notes)
+    if report.partial:
+        notes.append("O relatório é parcial; veja os avisos acima.")
+    out += ["", "**Notas**", "", *[f"- {_prose(note)}" for note in notes]]
+    return "\n".join(out) + "\n"
+
+
+def render_anomalies_json(report: AnomalyReport) -> str:
     return report.model_dump_json(indent=2) + "\n"

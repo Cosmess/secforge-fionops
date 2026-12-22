@@ -114,6 +114,18 @@ class AnomaliesConfig(_Section):
     min_impact_usd: Decimal = Field(default=Decimal(20), ge=0)
     min_impact_pct: Decimal = Field(default=Decimal(15), ge=0)
     lookback_days: int = Field(default=30, ge=7, le=365)
+    # Dias fechados mais recentes avaliados contra a baseline dos anteriores.
+    detection_days: int = Field(default=3, ge=1, le=14)
+    # Limite do z-score robusto (Iglewicz e Hoaglin sugerem 3,5).
+    z_threshold: Decimal = Field(default=Decimal("3.5"), gt=0)
+    # Anomalias explicadas pelo LLM por execução (cada uma custa chamadas e tokens).
+    max_explained: int = Field(default=5, ge=0, le=20)
+    cloudtrail_max_events: int = Field(default=50, ge=0, le=500)
+
+    @field_validator("min_impact_usd", "min_impact_pct", "z_threshold", mode="before")
+    @classmethod
+    def _as_text(cls, value: Any) -> Any:
+        return Decimal(str(value)) if isinstance(value, float) else value
 
 
 class WasteConfig(_Section):
@@ -203,9 +215,13 @@ class NotificationsConfig(_Section):
 
 class LlmConfig(_Section):
     provider: Literal["anthropic"] = "anthropic"
+    model: str = Field(default="claude-opus-5-5", min_length=1, max_length=128)
+    """Sobreposto pela variável em `model_env`, se definida."""
     model_env: EnvVarName = "SECFORGE_FINOPS_LLM_MODEL"
     api_key_env: EnvVarName = "ANTHROPIC_API_KEY"
+    effort: Literal["low", "medium", "high"] = "medium"
     max_input_tokens_per_run: int = Field(default=60_000, ge=1000)
+    timeout_seconds: int = Field(default=120, ge=10, le=600)
 
 
 class FinOpsConfig(_Section):

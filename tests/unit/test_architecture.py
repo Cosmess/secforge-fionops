@@ -34,6 +34,27 @@ def test_aws_sdk_only_in_allowed_layers() -> None:
     assert offenders == [], f"boto3/botocore fora das camadas permitidas: {offenders}"
 
 
+def test_llm_sdk_only_in_provider() -> None:
+    """Só `agents/llm.py` fala com o LLM; o resto usa a interface `LLMProvider`."""
+    offenders = [
+        path.relative_to(PACKAGE).as_posix()
+        for path in PACKAGE.rglob("*.py")
+        if path.relative_to(PACKAGE).as_posix() != "agents/llm.py"
+        and imported_roots(path) & {"anthropic", "httpx", "httpx2"}
+    ]
+    assert offenders == []
+
+
+def test_agents_never_touch_aws_or_shell() -> None:
+    forbidden = AWS_MODULES | {"subprocess", "socket", "os.system"}
+    offenders = [
+        path.relative_to(PACKAGE).as_posix()
+        for path in (PACKAGE / "agents").rglob("*.py")
+        if imported_roots(path) & forbidden
+    ]
+    assert offenders == []
+
+
 def test_analysis_is_pure() -> None:
     forbidden = AWS_MODULES | {"socket", "urllib", "http", "requests", "httpx", "subprocess"}
     offenders = [

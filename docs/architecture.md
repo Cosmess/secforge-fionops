@@ -65,6 +65,14 @@ flowchart TB
 5. Se houver chave do LLM, `analyst` explica anomalias e `reporter` escreve o resumo com placeholders, que o código preenche (ADR-0004).
 6. Os notifiers mandam o relatório; no fim, a CLI mostra quantas chamadas pagas foram feitas e sai com 0, 3 ou 4.
 
+## Fluxo de `anomalies --explain`
+
+1. `collectors/anomalies.py` lista os monitors do Cost Anomaly Detection; sem monitor, avisa e segue só com a baseline. Com monitor, busca as anomalias da janela.
+2. `collectors/cost_explorer.py` traz o custo diário por serviço e `analysis/anomalies.py` aplica a baseline própria (mediana + MAD, ADR-0011), unifica com as da AWS e filtra pelos mínimos.
+3. Para as maiores (`anomalies.max_explained`): contribuintes por tipo de uso (só nas da baseline; as da AWS já trazem causas), eventos de escrita do CloudTrail na janela e chamada ao `analyst`.
+4. O `reporter` escreve o resumo. Nos dois agentes, o código confere placeholders, IDs de evidência e a ausência de dígitos, links e marcação, e preenche os valores (ADR-0004, ADR-0010).
+5. Falha do LLM tira só o texto; falha de collector deixa o relatório parcial (saída 4).
+
 ## Fluxo de uma remediação (Bloco B)
 
 ```mermaid

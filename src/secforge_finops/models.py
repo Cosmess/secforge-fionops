@@ -120,8 +120,24 @@ class CostRecord(_Model):
     region: str | None = None
     tags: dict[str, str] = Field(default_factory=dict)
     record_type: str | None = None
+    usage_type: str | None = None
     estimated: bool = False
     """A AWS marca valores do período corrente como estimados; podem mudar."""
+
+
+class Contributor(_Model):
+    """Parte de uma anomalia já calculada: serviço, tipo de uso, região ou conta."""
+
+    id: Identifier
+    label: str = Field(min_length=1, max_length=300)
+    dimension: Literal["service", "usage_type", "region", "account", "combined"]
+    impact: Money | None = None
+    share_pct: Decimal | None = None
+
+    @field_validator("share_pct", mode="before")
+    @classmethod
+    def _no_float(cls, value: Any) -> Any:
+        return _reject_float(value)
 
 
 class Anomaly(_Model):
@@ -133,15 +149,44 @@ class Anomaly(_Model):
     expected: Money
     actual: Money
     impact: Money
-    impact_pct: Decimal
+    impact_pct: Decimal | None
     service: str | None = None
     account_id: AccountId | None = None
     region: str | None = None
+    contributors: tuple[Contributor, ...] = ()
+    notes: tuple[str, ...] = ()
 
     @field_validator("impact_pct", mode="before")
     @classmethod
     def _no_float(cls, value: Any) -> Any:
         return _reject_float(value)
+
+
+class TrailEvent(_Model):
+    """Evento de escrita do CloudTrail. Todo texto aqui é dado não confiável (SPEC §5.4)."""
+
+    id: Identifier
+    name: str = Field(min_length=1, max_length=128)
+    source: str = Field(max_length=128)
+    time: AwareDatetime
+    account_id: AccountId | None = None
+    region: str | None = None
+    username: str | None = Field(default=None, max_length=256)
+    resources: tuple[str, ...] = ()
+
+
+Confidence = Literal["baixa", "media", "alta"]
+
+
+class AnomalyExplanation(_Model):
+    """Explicação do agente analyst, já validada e com os placeholders preenchidos."""
+
+    anomaly_id: Identifier
+    text: str = Field(min_length=1, max_length=2000)
+    evidence: tuple[Identifier, ...]
+    confidence: Confidence
+    suggested_owner_tag: str | None = Field(default=None, max_length=256)
+    model: str
 
 
 class FindingKind(StrEnum):

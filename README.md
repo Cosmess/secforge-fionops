@@ -86,6 +86,24 @@ Somente leitura: a varredura não altera nada na conta. Cada achado diz se é **
 - **Permissões:** as ações de inventário de [`config/iam/reader-policy.json`](config/iam/reader-policy.json). Com `aws.accounts`, cada conta-membro é lida pela role reader; uma conta inacessível vira aviso, não erro.
 - **Códigos de saída:** 0 sem achados, 3 com achados acima do mínimo, 4 varredura parcial (conta inacessível ou scanner que falhou), 1 erro.
 
+## Anomalias (já disponível, a partir do código-fonte)
+
+```bash
+uv run secforge-finops anomalies                    # últimos 30 dias, sem LLM
+uv run secforge-finops anomalies --days 60 --format json
+export ANTHROPIC_API_KEY=...                        # opcional
+uv run secforge-finops anomalies --explain          # com causa provável e resumo executivo
+```
+
+- **Duas fontes:** as anomalias do Cost Anomaly Detection (exigem um monitor na conta; a ferramenta não cria) e uma baseline própria: mediana e MAD do custo diário de cada serviço, com os três últimos dias fechados comparados aos anteriores ([ADR-0011](docs/adr/0011-baseline-de-anomalias-mediana-e-mad.md)). Quando as duas apontam o mesmo serviço e dias, fica a da AWS.
+- **Mínimos:** `anomalies.min_impact_usd` (padrão US$ 20) e `anomalies.min_impact_pct` (15%). Só altas de gasto contam.
+- **`--explain`:** para as maiores anomalias (`anomalies.max_explained`, padrão 5), junta os contribuintes (causas da AWS ou tipos de uso), os eventos de escrita do CloudTrail na janela e pede ao LLM a causa provável; depois, um resumo executivo. O modelo escreve com placeholders e o código preenche os números; texto com dígito, link ou marcação fora das regras é recusado ([ADR-0004](docs/adr/0004-llm-nunca-faz-conta.md), [ADR-0010](docs/adr/0010-provider-de-llm-com-saida-estruturada.md)).
+- **LLM opcional:** sem `ANTHROPIC_API_KEY` (ou a variável de `llm.api_key_env`), o relatório sai completo, só sem as explicações. Modelo padrão `claude-opus-5-5` (`llm.model` ou `SECFORGE_FINOPS_LLM_MODEL`); o fim da execução mostra chamadas e tokens usados, com limite em `llm.max_input_tokens_per_run`.
+- **O que vai para o LLM:** números já formatados, nomes de serviço e tipo de uso, e nome, usuário e recurso dos eventos do CloudTrail. IDs de conta vão mascarados. Nada de credenciais; o modelo não tem tools e não executa nada.
+- **Custo da própria ferramenta:** sem `--explain`, duas ou três chamadas pagas à Cost Explorer (monitors, anomalias e custo diário; mais se alguma resposta vier paginada), em cache. Com `--explain`, mais uma por anomalia da baseline explicada.
+- **Permissões:** `ce:GetAnomalies`, `ce:GetAnomalyMonitors`, `ce:GetCostAndUsage` e `cloudtrail:LookupEvents` de [`config/iam/reader-policy.json`](config/iam/reader-policy.json).
+- **Códigos de saída:** 0 sem anomalias, 3 com anomalia acima dos mínimos, 4 parcial (Anomaly Detection ou CloudTrail indisponível), 1 erro.
+
 ## Começo rápido (quando a `v0.1.0` sair)
 
 ```bash
