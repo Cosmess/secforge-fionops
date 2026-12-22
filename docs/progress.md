@@ -202,4 +202,6 @@ erro: não foi possível abrir o profile 'secforge-finops-reader': The config pr
 Chamadas pagas nesta execução: Cost Explorer 0 (cache: 0)
 ```
 
+CI da PR #5 ([run 51176305841](https://github.com/Cosmess/secforge-fionops/actions/runs/51176305841)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências (pip-audit, já com o `anthropic` e as dependências dele) e Varredura de segredos, todos `pass`.
+
 Não verificado: execução contra uma conta AWS real e contra a API real do LLM (sem credenciais neste ambiente; os testes nunca chamam nenhuma das duas). As respostas da AWS foram testadas com Stubber, que valida a forma contra o modelo do botocore; o pedido ao LLM foi conferido contra os tipos do SDK 2.25.0 (mypy) e o corpo HTTP gerado por ele, não contra uma resposta real do servidor.
