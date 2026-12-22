@@ -11,3 +11,4 @@ Cada decisão relevante fica registrada aqui, no formato do [modelo](0000-modelo
 | [0005](0005-duas-identidades-iam-e-session-policy.md) | Duas identidades IAM e session policy por plano aprovado | Aceito |
 | [0006](0006-lancamento-somente-leitura-primeiro.md) | Lançar somente leitura primeiro | Aceito |
 | [0007](0007-nucleo-unico-com-varias-portas.md) | Núcleo único com várias portas, incluindo o modo Claude Code | Aceito |
+| [0008](0008-agregacoes-em-decimal-sem-polars.md) | Agregações em Python com Decimal, sem polars por ora | Aceito |
