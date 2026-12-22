@@ -8,7 +8,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-22
 
-**Onde paramos:** fundação da documentação (PR #1) e F0 (PR #2) mergeadas. F1 (relatório de custos) na PR #3, branch `feat/f1-custos`: sessões AWS de leitura, orçamento de chamadas pagas, cache SQLite, collector da Cost Explorer, agregações em `Decimal` e `secforge-finops report` em Markdown e JSON.
+**Onde paramos:** fundação da documentação (PR #1) e F0 (PR #2) mergeadas. F1 (relatório de custos) mergeada na PR #3: sessões AWS de leitura, orçamento de chamadas pagas, cache SQLite, collector da Cost Explorer, agregações em `Decimal` e `secforge-finops report` em Markdown e JSON.
 
 **Próximo passo:** F2 (desperdício): scanners de inventário (EBS solto, snapshots antigos, EIP sem associação, EC2 ocioso, NAT parado, ELB sem target) com os filtros de precondição da SPEC §5.1, Compute Optimizer e Cost Optimization Hub (opt-in ausente vira finding informativo) e `secforge-finops waste`. Testes com `moto`. Usar `AwsSessions.reader_session(conta)` para o inventário por conta e cobrar `GetMetricData` no `CallBudget` (`PaidApi.CLOUDWATCH_METRICS`, por métrica).
 
@@ -25,7 +25,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 |---|---|---|
 | Fundação da documentação | Concluída | #1 |
 | F0 — Fundação | Concluída | #2 |
-| F1 — Custos | Em revisão | #3 |
+| F1 — Custos | Concluída | #3 |
 | F2 — Desperdício | Não iniciada | — |
 | F3 — Anomalias e agentes | Não iniciada | — |
 | F4 — Notificações | Não iniciada | — |
@@ -115,5 +115,7 @@ $ secforge-finops report -c config/finops.example.yaml   # sem profile configura
 erro: não foi possível abrir o profile 'secforge-finops-reader': The config profile (secforge-finops-reader) could not be found. Crie-o com `aws configure sso` (ou ajuste aws.profile na configuração).
 Chamadas pagas nesta execução: Cost Explorer 0 (cache: 0)
 ```
+
+CI da PR #3 ([run 51106243755](https://github.com/Cosmess/secforge-fionops/actions/runs/51106243755)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências e Varredura de segredos, todos `pass`.
 
 Não verificado: execução contra uma conta AWS real (não há credencial neste ambiente). Fica para o operador; um teste `pytest -m live` entra quando houver conta de laboratório.
