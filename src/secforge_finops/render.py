@@ -19,7 +19,8 @@ from secforge_finops.analysis.formatting import (
 )
 from secforge_finops.analysis.money import convert
 from secforge_finops.analysis.periods import LABELS
-from secforge_finops.models import Money, Period
+from secforge_finops.analysis.waste import WasteReport
+from secforge_finops.models import Finding, FindingKind, Money, Period
 
 GROUP_LABELS = {"service": "Serviço", "account": "Conta", "region": "Região"}
 GROUP_TITLES = {"service": "serviço", "account": "conta", "region": "região"}
@@ -111,4 +112,100 @@ def render_markdown(report: ReportData) -> str:
 
 
 def render_json(report: ReportData) -> str:
+    return report.model_dump_json(indent=2) + "\n"
+
+
+KIND_LABELS: dict[FindingKind, str] = {
+    FindingKind.EBS_UNATTACHED: "EBS sem anexo",
+    FindingKind.SNAPSHOT_OLD: "Snapshot antigo",
+    FindingKind.EIP_UNASSOCIATED: "Elastic IP sem uso",
+    FindingKind.EC2_IDLE: "EC2 ociosa",
+    FindingKind.NAT_IDLE: "NAT sem tráfego",
+    FindingKind.ELB_NO_TARGETS: "Load balancer sem targets",
+    FindingKind.RIGHTSIZING: "Rightsizing (Compute Optimizer)",
+    FindingKind.HUB_RECOMMENDATION: "Cost Optimization Hub",
+    FindingKind.SAVINGS_PLANS: "Savings Plans",
+    FindingKind.OPT_IN_MISSING: "Opt-in ausente",
+    FindingKind.ACCOUNT_UNREACHABLE: "Conta inacessível",
+    FindingKind.SCAN_FAILED: "Falha de varredura",
+}
+
+
+def _cell(text: str) -> str:
+    """Conteúdo da AWS é dado: sem quebra de linha nem pipe que quebre a tabela."""
+    return " ".join(text.split()).replace("|", "\\|")[:200]
+
+
+def _where(finding: Finding) -> str:
+    account = mask_account(finding.account_id) if finding.account_id else "—"
+    return f"{account} / {finding.region or 'global'}"
+
+
+def _status(finding: Finding) -> str:
+    if finding.actionable:
+        return "elegível para plano"
+    if finding.blockers:
+        return "bloqueado: " + "; ".join(finding.blockers)
+    return finding.details.get("acao_sugerida", "sem ação automática na v1")
+
+
+def render_waste_markdown(report: WasteReport) -> str:
+    generated = report.generated_at.astimezone(ZoneInfo(report.timezone))
+    out = [
+        "# Desperdício na AWS",
+        "",
+        f"Gerado em {format_datetime(generated)} ({report.timezone}) · "
+        f"{len(report.scanned)} conta(s)/região(ões) varridas · "
+        f"mínimo de {format_money(report.min_savings)}/mês por achado",
+        "",
+        "| Resumo | Valor |",
+        "|---|---|",
+        f"| Achados | {len(report.findings)} |",
+        f"| Economia estimada | {format_money(report.total_savings)}/mês |",
+        f"| Elegíveis para plano (Bloco B) | {report.actionable_count} "
+        f"({format_money(report.actionable_savings)}/mês) |",
+        "",
+        "## Achados",
+        "",
+        "| Tipo | Recurso | Conta / região | Economia/mês | Situação |",
+        "|---|---|---|---:|---|",
+    ]
+    for finding in report.findings:
+        savings = finding.estimated_monthly_savings
+        out.append(
+            f"| {KIND_LABELS.get(finding.kind, finding.kind.value)} | {_cell(finding.title)} | "
+            f"{_where(finding)} | {format_money(savings) if savings else '—'} | "
+            f"{_cell(_status(finding))} |"
+        )
+    if not report.findings:
+        out.append("| (nenhum achado acima do mínimo) | — | — | — | — |")
+
+    if report.informative:
+        out += ["", "## Avisos da varredura", ""]
+        for finding in report.informative:
+            extra = finding.details.get("como_ativar") or finding.details.get("erro", "")
+            out.append(
+                f"- **{KIND_LABELS.get(finding.kind, finding.kind.value)}** — "
+                f"{_cell(finding.title)}" + (f": {_cell(extra)}" if extra else "")
+            )
+
+    notes = [
+        "Economias são estimativas com preços de referência de us-east-1 (ajuste em "
+        "waste.prices) ou valores do Compute Optimizer e do Cost Optimization Hub.",
+        "Nada foi alterado na conta: esta varredura é somente leitura.",
+    ]
+    if report.below_minimum:
+        notes.append(f"{report.below_minimum} achado(s) abaixo do mínimo ficaram fora da lista.")
+    if report.duplicates_merged:
+        notes.append(
+            f"{report.duplicates_merged} recomendação(ões) da AWS sobre recursos já listados "
+            "foram unificadas para não contar a economia duas vezes."
+        )
+    if report.partial:
+        notes.append("A varredura foi parcial; veja os avisos acima.")
+    out += ["", "**Notas**", "", *[f"- {note}" for note in notes]]
+    return "\n".join(out) + "\n"
+
+
+def render_waste_json(report: WasteReport) -> str:
     return report.model_dump_json(indent=2) + "\n"
