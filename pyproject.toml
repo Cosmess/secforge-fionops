@@ -26,6 +26,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "anthropic>=2.25,<3",
     "boto3>=1.45,<2",
     "pydantic>=2.14,<3",
     "pyyaml>=6.0.5,<7",
@@ -43,7 +44,7 @@ secforge-finops = "secforge_finops.cli:main"
 [dependency-groups]
 dev = [
     "bandit>=1.9,<2",
-    "boto3-stubs[autoscaling,ce,cloudwatch,compute-optimizer,cost-optimization-hub,ec2,elb,elbv2,organizations,sts]>=1.45,<2",
+    "boto3-stubs[autoscaling,ce,cloudtrail,cloudwatch,compute-optimizer,cost-optimization-hub,ec2,elb,elbv2,organizations,sts]>=1.45,<2",
     "moto[ec2,elb,elbv2,cloudwatch,autoscaling,organizations]>=5.2,<6",
     "mypy>=2.4,<3",
     "pytest>=9.2,<10",
