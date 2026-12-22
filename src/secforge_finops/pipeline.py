@@ -8,15 +8,35 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
+from secforge_finops.agents.analyst import explain
+from secforge_finops.agents.llm import LlmError, LLMProvider, TokenBudget, TokenBudgetExceededError
+from secforge_finops.agents.reporter import summarize
+from secforge_finops.analysis.anomalies import (
+    MIN_HISTORY_DAYS,
+    AnomalyReport,
+    Thresholds,
+    detect_baseline,
+    has_history,
+    merge,
+    rank,
+    report_values,
+    trail_window,
+    usage_contributors,
+    window_for,
+)
 from secforge_finops.analysis.costs import GroupName, ReportData, build_report
+from secforge_finops.analysis.formatting import mask_account
 from secforge_finops.analysis.periods import PeriodName, report_window
 from secforge_finops.analysis.waste import WasteReport, consolidate
-from secforge_finops.aws.budget import CallBudget
-from secforge_finops.aws.session import AwsSessions
+from secforge_finops.aws.budget import BudgetExceededError, CallBudget
+from secforge_finops.aws.session import AwsSessionError, AwsSessions
+from secforge_finops.collectors.anomalies import AnomalyCollector
+from secforge_finops.collectors.cloudtrail import CloudTrailError, client_for, write_events
 from secforge_finops.collectors.cost_explorer import (
     CostExplorerCollector,
     CostExplorerError,
@@ -24,7 +44,7 @@ from secforge_finops.collectors.cost_explorer import (
 )
 from secforge_finops.collectors.waste_runner import resolve_accounts, run_waste_scan
 from secforge_finops.config import FX_RATE_ENV, FinOpsConfig
-from secforge_finops.models import Money
+from secforge_finops.models import Anomaly, AnomalyExplanation, Money, Period, TrailEvent
 
 DIMENSIONS: dict[str, Literal["SERVICE", "LINKED_ACCOUNT", "REGION"]] = {
     "service": "SERVICE",
@@ -179,5 +199,240 @@ def waste_report(
         generated_at=clock(),
         timezone=config.report.timezone,
         scanned=scan.scanned,
+        paid_calls=budget.as_dict(),
+    )
+
+
+@dataclass
+class _Explained:
+    anomalies: list[Anomaly]
+    explanations: dict[str, AnomalyExplanation]
+    events: dict[str, tuple[TrailEvent, ...]]
+    notes: list[str]
+    partial: bool
+    tokens: TokenBudget
+
+
+def _trail_events(
+    config: FinOpsConfig,
+    sessions: AwsSessions,
+    anomaly: Anomaly,
+    *,
+    now: datetime,
+) -> tuple[list[TrailEvent], list[str]]:
+    """Eventos de escrita na janela da anomalia, na conta e regiões dela."""
+    limit = config.anomalies.cloudtrail_max_events
+    if limit == 0:
+        return [], []
+    account = anomaly.account_id or sessions.caller_account()
+    regions = (anomaly.region,) if anomaly.region else config.aws.regions
+    start, end = trail_window(anomaly, now=now)
+    events: list[TrailEvent] = []
+    failures: list[str] = []
+    try:
+        session = sessions.reader_session(account)
+    except AwsSessionError as exc:
+        return [], [f"CloudTrail indisponível para a conta {mask_account(account)}: {exc}"]
+    per_region = max(1, limit // len(regions))
+    for region in regions:
+        try:
+            events.extend(
+                write_events(
+                    client_for(session, region),
+                    start=start,
+                    end=end,
+                    region=region,
+                    account_id=account,
+                    service=anomaly.service,
+                    max_events=per_region,
+                )
+            )
+        except CloudTrailError as exc:
+            failures.append(str(exc))
+    events.sort(key=lambda event: event.time, reverse=True)
+    return events[:limit], failures
+
+
+def _explain_all(
+    config: FinOpsConfig,
+    sessions: AwsSessions,
+    collector: CostExplorerCollector,
+    provider: LLMProvider,
+    anomalies: list[Anomaly],
+    *,
+    baseline: Period,
+    now: datetime,
+    account_filter: tuple[str, ...],
+) -> _Explained:
+    tokens = TokenBudget(limit=config.llm.max_input_tokens_per_run)
+    explanations: dict[str, AnomalyExplanation] = {}
+    trail: dict[str, tuple[TrailEvent, ...]] = {}
+    notes: list[str] = []
+    partial = False
+    updated = list(anomalies)
+    limit = config.anomalies.max_explained
+    for index, anomaly in enumerate(anomalies[:limit]):
+        label = anomaly.service or "anomalia sem serviço"
+        if anomaly.source == "baseline" and anomaly.service:
+            try:
+                records = collector.cost_and_usage(
+                    Period(start=baseline.start, end=anomaly.period.end),
+                    granularity="DAILY",
+                    metric=config.report.cost_metric,
+                    group_by=GroupBy.dimension("USAGE_TYPE"),
+                    exclude_record_types=config.report.exclude_record_types,
+                    accounts=account_filter,
+                    services=(anomaly.service,),
+                )
+            except (CostExplorerError, BudgetExceededError) as exc:
+                partial = True
+                notes.append(f"Sem detalhe por tipo de uso para {label}: {exc}")
+            else:
+                anomaly = anomaly.model_copy(  # noqa: PLW2901 - versão com contribuintes
+                    update={
+                        "contributors": usage_contributors(
+                            records, anomaly=anomaly, baseline=baseline
+                        )
+                    }
+                )
+                updated[index] = anomaly
+        events, failures = _trail_events(config, sessions, anomaly, now=now)
+        if failures:
+            partial = True
+            notes.extend(failures)
+        trail[anomaly.id] = tuple(events)
+        try:
+            explanations[anomaly.id] = explain(
+                provider, tokens, anomaly, events, cost_tags=config.report.cost_allocation_tags
+            )
+        except TokenBudgetExceededError as exc:
+            notes.append(f"Explicações interrompidas: {exc}.")
+            break
+        except LlmError as exc:
+            notes.append(f"Sem explicação para {label}: {exc}.")
+    if 0 < limit < len(anomalies):
+        notes.append(f"Só as {limit} maiores anomalias foram explicadas (anomalies.max_explained).")
+    return _Explained(updated, explanations, trail, notes, partial, tokens)
+
+
+def anomaly_report(
+    config: FinOpsConfig,
+    sessions: AwsSessions,
+    collector: CostExplorerCollector,
+    budget: CallBudget,
+    *,
+    clock: Callable[[], datetime],
+    days: int | None = None,
+    explain_with: LLMProvider | None = None,
+    explain_requested: bool = False,
+) -> AnomalyReport:
+    now = clock()
+    today = now.date()
+    cfg = config.anomalies
+    lookback = days or cfg.lookback_days
+    window, detection, baseline = window_for(
+        today, days=lookback, detection_days=cfg.detection_days
+    )
+    thresholds = Thresholds(
+        min_impact=Money(amount=cfg.min_impact_usd),
+        min_impact_pct=cfg.min_impact_pct,
+        z_threshold=cfg.z_threshold,
+    )
+    accounts = config.aws.accounts
+    account_filter: tuple[str, ...] = accounts if isinstance(accounts, tuple) else ()
+    notes: list[str] = []
+    sources: list[str] = []
+    partial = False
+
+    aws: list[Anomaly] = []
+    detector = AnomalyCollector(collector, today=today)
+    try:
+        if detector.monitors():
+            aws = detector.anomalies(window)
+            sources.append("aws")
+        else:
+            notes.append(
+                "Nenhum monitor do Cost Anomaly Detection na conta: só a baseline própria foi "
+                "usada. Crie um monitor no console do Billing; a ferramenta não cria."
+            )
+    except CostExplorerError as exc:
+        partial = True
+        notes.append(f"Cost Anomaly Detection indisponível: {exc}")
+
+    daily = collector.cost_and_usage(
+        Period(start=baseline.start, end=detection.end),
+        granularity="DAILY",
+        metric=config.report.cost_metric,
+        group_by=GroupBy.dimension("SERVICE"),
+        exclude_record_types=config.report.exclude_record_types,
+        accounts=account_filter,
+    )
+    found: list[Anomaly] = []
+    if has_history(daily, baseline):
+        found = detect_baseline(
+            daily, baseline=baseline, detection=detection, thresholds=thresholds
+        )
+        sources.append("baseline")
+    else:
+        notes.append(
+            f"Histórico insuficiente para a baseline própria (menos de {MIN_HISTORY_DAYS} dias "
+            "com custo na referência)."
+        )
+
+    ranked, below = rank(merge(aws, found), thresholds)
+    explanations: dict[str, AnomalyExplanation] = {}
+    trail: dict[str, tuple[TrailEvent, ...]] = {}
+    summary: str | None = None
+    llm_usage: dict[str, object] | None = None
+    if explain_requested and explain_with is None:
+        notes.append(
+            f"Sem chave do LLM ({config.llm.api_key_env}): o relatório saiu sem explicações."
+        )
+    elif explain_requested and explain_with is not None and ranked:
+        result = _explain_all(
+            config,
+            sessions,
+            collector,
+            explain_with,
+            ranked,
+            baseline=baseline,
+            now=now,
+            account_filter=account_filter,
+        )
+        ranked, explanations, trail = result.anomalies, result.explanations, result.events
+        notes.extend(result.notes)
+        partial = partial or result.partial
+        total = Money.zero()
+        for anomaly in ranked:
+            total = total + anomaly.impact
+        try:
+            summary = summarize(
+                explain_with,
+                result.tokens,
+                values=report_values(ranked, window, total),
+                anomalies=ranked,
+                explanations=explanations,
+            )
+        except LlmError as exc:
+            notes.append(f"Sem resumo executivo: {exc}.")
+        llm_usage = result.tokens.as_dict()
+
+    return AnomalyReport(
+        generated_at=now,
+        timezone=config.report.timezone,
+        window=window,
+        detection=detection,
+        baseline=baseline,
+        sources=tuple(sources),
+        anomalies=tuple(ranked),
+        below_minimum=below,
+        min_impact_usd=cfg.min_impact_usd,
+        min_impact_pct=cfg.min_impact_pct,
+        explanations=explanations,
+        events=trail,
+        summary=summary,
+        notes=tuple(notes),
+        partial=partial,
+        llm=llm_usage,
         paid_calls=budget.as_dict(),
     )

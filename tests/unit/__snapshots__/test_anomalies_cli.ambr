@@ -1,0 +1,54 @@
+# serializer version: 1
+# name: test_explained_report_markdown
+  '''
+  # Anomalias de custo
+  
+  Gerado em 22/12/2026 09:00 (America/Sao_Paulo) · fontes: Cost Anomaly Detection + baseline própria · AWS: 22/11/2026 a 21/12/2026 · baseline: dias 19/12/2026 a 21/12/2026 contra 19/11/2026 a 18/12/2026
+  
+  | Resumo | Valor |
+  |---|---|
+  | Anomalias | 2 |
+  | Impacto somado | US$ 800,25 |
+  
+  ## Resumo
+  
+  Foram 2 anomalias somando US$ 800,25. A maior, em Amazon Simple Storage Service, coincide com uma mudança de política de bucket.
+  
+  _Texto escrito por LLM com placeholders; os números foram preenchidos pelo código._
+  
+  ## Anomalias
+  
+  | Serviço | Período | Esperado | Real | Impacto | Fonte |
+  |---|---|---:|---:|---:|---|
+  | Amazon Simple Storage Service | 21/12/2026 | US$ 100,00 | US$ 600,00 | +US$ 500,00 (500,0%) | baseline |
+  | Amazon Elastic Compute Cloud - Compute | 19/12/2026 a 21/12/2026 | US$ 100,00 | US$ 400,25 | +US$ 300,25 (300,2%) | AWS |
+  
+  ## Explicações
+  
+  ### Amazon Simple Storage Service, 21/12/2026
+  
+  A alta de US$ 500,00 em Amazon Simple Storage Service vem quase toda de DataTransfer-Out-Bytes. Um dia antes, ana.souza fez PutBucketPolicy no bucket dados-publicos, o que pode ter aberto o acesso público.
+  
+  - Confiança: média
+  - Tag para achar o responsável: `team`
+  - Evidências:
+    - c1: DataTransfer-Out-Bytes (US$ 500,00; 100,0%)
+    - e1: PutBucketPolicy em s3.amazonaws.com, 20/12/2026 09:30 UTC por ana.souza
+  
+  ### Amazon Elastic Compute Cloud - Compute, 19/12/2026 a 21/12/2026
+  
+  O aumento de US$ 300,25 vem de Amazon Elastic Compute Cloud - Compute / BoxUsage:p4d.24xlarge / us-east-1 / \*\*\*\*3333; não há evento de escrita.
+  
+  - Confiança: baixa
+  - Evidências:
+    - c1: Amazon Elastic Compute Cloud - Compute / BoxUsage:p4d.24xlarge / us-east-1 / ****3333 (US$ 270,50; 90,1%)
+  
+  _Explicações geradas por LLM a partir dos números calculados e de eventos do CloudTrail; confira antes de agir._
+  
+  **Notas**
+  
+  - Mínimos: impacto de US$ 20,00 e 15,0% sobre o esperado.
+  - Nada foi alterado na conta e nenhum monitor foi criado.
+  
+  '''
+# ---
