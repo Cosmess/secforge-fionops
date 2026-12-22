@@ -5,7 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from secforge_finops.config import CONFIG_ENV, ConfigError, load_config, resolve_config_path
+from secforge_finops.config import (
+    CONFIG_ENV,
+    HOME_ENV,
+    ConfigError,
+    load_config,
+    resolve_config_path,
+)
 
 EXAMPLE = Path(__file__).parents[2] / "config" / "finops.example.yaml"
 
@@ -93,5 +99,7 @@ def test_resolve_path_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert resolve_config_path(explicit) == explicit
     assert resolve_config_path() == from_env
     monkeypatch.delenv(CONFIG_ENV)
-    assert resolve_config_path().name == "finops.yaml"
+    monkeypatch.setenv(HOME_ENV, str(tmp_path / "estado"))
+    assert resolve_config_path() == tmp_path / "estado" / "finops.yaml"
+    monkeypatch.delenv(HOME_ENV)
     assert resolve_config_path().parent.name == ".secforge-finops"
