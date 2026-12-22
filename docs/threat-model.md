@@ -1,0 +1,42 @@
+# Modelo de ameaças
+
+O que pode dar errado, o que impede e o que sobra. Revisar a cada fase que mexa em AWS, LLM, aprovação ou execução.
+
+## Ativos
+
+- Contas AWS do operador: recursos, dados e a própria fatura.
+- Credenciais: profiles e SSO da AWS, `ExternalId` do executor, chave do LLM, tokens do Slack, webhook do Teams, SMTP.
+- Dados de custo e inventário: nomes, tags, IDs de conta e valores (sensíveis para a empresa).
+- Integridade das aprovações e da auditoria.
+
+## Atores e fontes não confiáveis
+
+- **Conteúdo da AWS**: nomes, tags, descrições e eventos do CloudTrail podem ser escritos por qualquer pessoa com acesso à conta, inclusive com texto feito para manipular o modelo.
+- **O próprio LLM**: pode errar, alucinar ou seguir uma injeção.
+- **Usuários do Slack** fora da lista de aprovadores.
+- **Dependências e o próprio repositório**: cadeia de suprimentos.
+- **Quem tem acesso à máquina** onde a ferramenta roda.
+
+## Ameaças e controles
+
+| # | Ameaça | Controles | Risco residual |
+|---|---|---|---|
+| T1 | Prompt injection por tag ou nome de recurso leva o modelo a propor apagar algo | Conteúdo da AWS entre delimitadores e tratado como dado; o modelo só devolve `ActionPlan` validado; `guards.py` exige playbook na allowlist e ARN no inventário; precondições; tag de proteção; aprovação humana | O humano aprovar um plano ruim; mitigado pelo texto do plano mostrar recurso, tags e economia calculada pelo código |
+| T2 | O modelo inventa números no relatório | `analysis/` calcula tudo; reporter com placeholders; texto com dígito fora de placeholder é rejeitado (ADR-0004) | Interpretação errada em palavras, sem números |
+| T3 | Escrita na AWS por caminho que não o executor | Role reader sem escrita; executor só em `remediation/executor.py`; MCP sem tools de escrita; `finops-guard` no modo Claude Code | Código novo que importe o executor fora do lugar; mitigado por teste de arquitetura (a partir da F7) |
+| T4 | Executor remove a tag de proteção e apaga o recurso | Política nega `CreateTags`/`DeleteTags` na chave de proteção e só permite gravar `finops:action`/`finops:source-volume` | Chave de proteção diferente entre config e IAM; `doctor` confere |
+| T5 | Plano alterado depois da aprovação, ou recurso mudou | `plan_hash` SHA-256 do plano canônico; TTL; revalidação do recurso e das precondições antes de agir; aborta em divergência | Corrida entre revalidação e ação (segundos) |
+| T6 | "Parar instância" vira terminate ou perda de dados | Precondições: sem ASG, EKS/ECS, spot, instance store, `DisableApiStop` | Gerenciadores não listados; a lista cresce com o uso |
+| T7 | Apagar snapshot necessário | Bloqueio para AMI registrada, AWS Backup, DLM e snapshots compartilhados; idade mínima | Snapshot usado por processo externo não rastreável |
+| T8 | Aprovação por quem não pode | Slack: `user_id` em allowlist, recusa auditada; CLI: digitar o ID do recurso; Teams e e-mail não aprovam | Conta de Slack de aprovador comprometida |
+| T9 | Custo descontrolado com Cost Explorer e CloudWatch | `aws/budget.py` com limites por execução; cache com TTL; contagem exibida | Agendamentos muito frequentes configurados pelo operador |
+| T10 | Vazamento de segredos ou dados de conta | Segredos só por ambiente ou profile; nunca em logs; IDs de conta mascarados nos textos; `gitleaks` no pre-commit e no CI | Dados de custo enviados ao LLM (mínimo necessário, mascarado) |
+| T11 | Modelo no Claude Code contorna o MCP pela AWS CLI | `finops-guard` com allowlist de leitura, normalização de shell e "na dúvida, nega"; suíte de contorno | Técnicas de ofuscação não previstas; o IAM reader continua sendo a barreira final |
+| T12 | Adulteração da auditoria | Hash encadeado detecta alteração acidental | Quem tem acesso à máquina recalcula a cadeia; export externo pós-v0.2.0 |
+| T13 | Dependência maliciosa ou vulnerável | Lockfile, versões fixas, `pip-audit`, Dependabot, actions fixadas por SHA | Comprometimento antes da divulgação |
+
+## Fora do escopo
+
+- Proteger contra um administrador da própria conta AWS.
+- Proteger contra quem já controla a máquina que roda a ferramenta.
+- Garantir que a fatura esteja correta: a fonte de verdade é a AWS.
