@@ -57,7 +57,7 @@ Importante: o bot do Slack só responde aos botões enquanto o processo `slack-l
 | Linguagem | Python 3.12+ |
 | Pacotes/ambiente | `uv` (lockfile commitado) |
 | AWS | `boto3` + `botocore` (tipos via `boto3-stubs`) |
-| Dados | `polars` (agregações); `pydantic` v2 (todos os modelos) |
+| Dados | `pydantic` v2 (todos os modelos); agregações em Python com `Decimal` ([ADR-0008](adr/0008-agregacoes-em-decimal-sem-polars.md); `polars` só se o volume justificar) |
 | Cache/estado | SQLite (`sqlite3` stdlib ou `sqlmodel`) em `~/.secforge-finops/` |
 | CLI | `typer` + `rich` |
 | LLM | Anthropic Python SDK (tool use) atrás de uma interface `LLMProvider` para permitir troca |

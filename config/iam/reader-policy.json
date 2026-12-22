@@ -1,0 +1,44 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Billing",
+      "Effect": "Allow",
+      "Action": [
+        "ce:GetCostAndUsage",
+        "ce:GetCostForecast",
+        "ce:GetDimensionValues",
+        "ce:GetTags",
+        "ce:GetAnomalies",
+        "ce:GetAnomalyMonitors",
+        "ce:GetSavingsPlansPurchaseRecommendation",
+        "ce:GetSavingsPlansCoverage",
+        "ce:GetSavingsPlansUtilization",
+        "ce:GetReservationCoverage",
+        "cost-optimization-hub:ListRecommendations",
+        "cost-optimization-hub:GetRecommendation",
+        "cost-optimization-hub:ListEnrollmentStatuses",
+        "compute-optimizer:Get*",
+        "compute-optimizer:Describe*"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Inventory",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:Describe*",
+        "elasticloadbalancing:Describe*",
+        "rds:Describe*",
+        "autoscaling:DescribeAutoScalingInstances",
+        "cloudwatch:GetMetricData",
+        "cloudwatch:ListMetrics",
+        "cloudtrail:LookupEvents",
+        "tag:GetResources",
+        "organizations:ListAccounts",
+        "sts:GetCallerIdentity"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

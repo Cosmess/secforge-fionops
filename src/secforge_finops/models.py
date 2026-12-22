@@ -120,6 +120,8 @@ class CostRecord(_Model):
     region: str | None = None
     tags: dict[str, str] = Field(default_factory=dict)
     record_type: str | None = None
+    estimated: bool = False
+    """A AWS marca valores do período corrente como estimados; podem mudar."""
 
 
 class Anomaly(_Model):

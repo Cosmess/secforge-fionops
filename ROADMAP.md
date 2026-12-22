@@ -19,12 +19,13 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F1 — Custos
 
-- [ ] `aws/session.py` com reader, regiões e multi-conta (SPEC §7.1)
-- [ ] `aws/budget.py`: limite de chamadas pagas por execução e contagem por API
-- [ ] `cache/store.py`: SQLite com TTL por API
-- [ ] Collector da Cost Explorer (`GetCostAndUsage`, `GetCostForecast`, `GetDimensionValues`)
-- [ ] `analysis/costs.py`: agregações, MoM/WoW, top N, previsão
-- [ ] `secforge-finops report` em Markdown e JSON
+- [x] `aws/session.py` com reader, Cost Explorer em `us-east-1` e assume-role nas contas-membro (SPEC §7.1)
+- [x] `aws/budget.py`: limite de chamadas pagas por execução e contagem por API
+- [x] `cache/store.py`: SQLite com TTL por API (24 h dias fechados, 1 h dia corrente, 7 dias dimensões), arquivo 600
+- [x] Collector da Cost Explorer (`GetCostAndUsage`, `GetCostForecast`, `GetDimensionValues`, `GetTags`)
+- [x] `analysis/costs.py`: agregações em `Decimal`, comparação com o período anterior, top N + "Outros", estimativa de fechamento (ADR-0008)
+- [x] `secforge-finops report` em Markdown e JSON, com `--period mtd|last-month|7d` e `--by service|account|region|tag:<chave>`
+- [x] `config/iam/reader-policy.json`
 
 ### F2 — Desperdício
 

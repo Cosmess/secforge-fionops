@@ -1,0 +1,32 @@
+# serializer version: 1
+# name: test_markdown_report
+  '''
+  # Custos AWS — mês até ontem (01/12/2026 a 21/12/2026)
+  
+  Gerado em 22/12/2026 09:00 (America/Sao_Paulo) · agrupado por serviço · métrica `UnblendedCost`
+  
+  | Resumo | Valor |
+  |---|---|
+  | Total no período | US$ 951,20 (≈ R$ 5.136,46) |
+  | Período anterior (01/11/2026 a 21/11/2026) | US$ 780,00 (≈ R$ 4.212,00) |
+  | Variação | +US$ 171,20 (≈ +R$ 924,46) (+21,9%) |
+  | Estimativa de fechamento do mês | US$ 1.371,30 (≈ R$ 7.405,00) |
+  
+  ## Por serviço
+  
+  | Serviço | Valor | Anterior | Variação | % do total |
+  |---|---:|---:|---:|---:|
+  | Amazon Elastic Compute Cloud - Compute | US$ 812,45 (≈ R$ 4.387,21) | US$ 640,00 (≈ R$ 3.456,00) | +US$ 172,45 (≈ +R$ 931,21) (+26,9%) | 85,4% |
+  | Amazon Simple Storage Service | US$ 120,50 (≈ R$ 650,70) | US$ 130,00 (≈ R$ 702,00) | -US$ 9,50 (≈ -R$ 51,30) (-7,3%) | 12,7% |
+  | Outros | US$ 18,25 (≈ R$ 98,55) | US$ 10,00 (≈ R$ 54,00) | +US$ 8,25 (≈ +R$ 44,55) (+82,5%) | 1,9% |
+  
+  **Notas**
+  
+  - "Outros" soma 2 itens fora do top.
+  - A estimativa de fechamento soma o total até ontem com a previsão da AWS de 22/12/2026 a 31/12/2026.
+  - Parte dos valores é estimada pela AWS e ainda pode mudar.
+  - Tipos de cobrança excluídos: Credit, Refund.
+  - Valores em BRL convertidos com a taxa informada na configuração, só para exibição.
+  
+  '''
+# ---

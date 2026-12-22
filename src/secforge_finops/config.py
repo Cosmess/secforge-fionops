@@ -11,6 +11,7 @@ import os
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from pydantic import (
@@ -26,8 +27,18 @@ from pydantic import (
 from secforge_finops.models import PLAYBOOK_IDS, AccountId, CurrencyCode, Region
 
 CONFIG_ENV = "SECFORGE_FINOPS_CONFIG"
+HOME_ENV = "SECFORGE_FINOPS_HOME"
+FX_RATE_ENV = "SECFORGE_FINOPS_FX_RATE"
 STATE_DIR = Path.home() / ".secforge-finops"
 DEFAULT_CONFIG_PATH = STATE_DIR / "finops.yaml"
+
+
+def state_dir() -> Path:
+    """Diretório de estado local (cache, planos, auditoria). `SECFORGE_FINOPS_HOME` sobrepõe."""
+    from_env = os.environ.get(HOME_ENV)
+    return Path(from_env) if from_env else STATE_DIR
+
+
 MAX_CONFIG_BYTES = 256 * 1024
 
 EnvVarName = Annotated[str, StringConstraints(pattern=r"^[A-Z_][A-Z0-9_]*$")]
@@ -74,9 +85,28 @@ class CurrencyConfig(_Section):
         return value
 
 
+CostMetric = Literal[
+    "UnblendedCost", "NetUnblendedCost", "AmortizedCost", "NetAmortizedCost", "BlendedCost"
+]
+
+
 class ReportConfig(_Section):
     top_n_services: int = Field(default=10, ge=1, le=100)
     cost_allocation_tags: tuple[str, ...] = ()
+    cost_metric: CostMetric = "UnblendedCost"
+    # RECORD_TYPE excluídos do relatório (SPEC §6). Tax fica: é custo real.
+    exclude_record_types: tuple[str, ...] = ("Credit", "Refund")
+    timezone: str = "America/Sao_Paulo"
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            msg = f"fuso horário desconhecido: {value!r}"
+            raise ValueError(msg) from exc
+        return value
 
 
 class AnomaliesConfig(_Section):
@@ -171,7 +201,7 @@ def resolve_config_path(path: Path | None = None) -> Path:
     if path is not None:
         return path
     from_env = os.environ.get(CONFIG_ENV)
-    return Path(from_env) if from_env else DEFAULT_CONFIG_PATH
+    return Path(from_env) if from_env else state_dir() / "finops.yaml"
 
 
 def load_config(path: Path | None = None) -> FinOpsConfig:

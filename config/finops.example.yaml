@@ -14,12 +14,15 @@ aws:
 
 currency:
   display: BRL                        # conversão só para exibição; a AWS fatura em USD
-  rate_source: manual                 # manual | env
+  rate_source: manual                 # manual | env (SECFORGE_FINOPS_FX_RATE)
   manual_rate: null                   # ex.: "5.40"
 
 report:
   top_n_services: 10
   cost_allocation_tags: [team, env, cost-center]
+  cost_metric: UnblendedCost          # UnblendedCost | NetUnblendedCost | AmortizedCost | NetAmortizedCost | BlendedCost
+  exclude_record_types: [Credit, Refund]   # RECORD_TYPE fora do relatório; Tax fica (é custo real)
+  timezone: America/Sao_Paulo         # só para exibição; por dentro tudo é UTC
 
 anomalies:
   min_impact_usd: 20

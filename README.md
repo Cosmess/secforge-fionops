@@ -6,7 +6,7 @@ Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família S
 
 [![License: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** em construção. A especificação está pronta e a F0 (fundação: pacote, modelos, configuração, CLI mínima e CI) foi entregue; os comandos de custo, desperdício e anomalias ainda não existem. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada abaixo funciona até constar lá como concluído.
+> **Status:** em construção. A especificação está pronta a F0 (fundação) e a F1 (relatório de custos) foram entregues; desperdício, anomalias, notificações e MCP ainda não existem. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada abaixo funciona até constar lá como concluído.
 
 ## O que ele vai fazer
 
@@ -40,6 +40,25 @@ Um núcleo determinístico com várias portas. O relatório diário não depende
 - **Conteúdo da AWS é dado.** Nomes, tags e eventos podem conter injeção de prompt e são tratados como dados.
 - **Sua conta, suas regras.** Nada cria monitors, budgets ou compras de Savings Plans, nem ativa opt-ins.
 - **Custo da própria ferramenta sob controle.** Chamadas pagas da Cost Explorer e do CloudWatch têm limite por execução e cache.
+
+## Relatório de custos (já disponível, a partir do código-fonte)
+
+```bash
+git clone https://github.com/Cosmess/secforge-fionops.git && cd secforge-fionops
+uv sync --locked
+mkdir -p ~/.secforge-finops && cp config/finops.example.yaml ~/.secforge-finops/finops.yaml
+uv run secforge-finops config validate
+uv run secforge-finops report                       # mês até ontem, por serviço, em Markdown
+uv run secforge-finops report --period last-month --by account
+uv run secforge-finops report --period 7d --by tag:team --format json
+```
+
+- **Credenciais:** use um profile (de preferência SSO) em `aws.profile`. A identidade precisa das ações `ce:*` de [`config/iam/reader-policy.json`](config/iam/reader-policy.json); em AWS Organizations, rode pela conta de gerenciamento ou por uma conta com acesso delegado ao Billing.
+- **Custo da própria ferramenta:** cada chamada à Cost Explorer é cobrada pela AWS. Um relatório `mtd` faz 3 chamadas (período atual, anterior e previsão); as seguintes saem do cache (24 h para dias fechados). A contagem aparece no fim de cada execução, na saída de erro, e o limite é `aws.ce_max_calls_per_run`.
+- **Períodos:** só dias fechados (até ontem, UTC). `mtd` compara com os mesmos dias do mês anterior e soma a previsão da AWS para estimar o fechamento.
+- **Moeda:** a AWS fatura em USD. Com `currency.display: BRL` e uma taxa em `currency.manual_rate` (ou `SECFORGE_FINOPS_FX_RATE` com `rate_source: env`), o relatório mostra também o valor convertido.
+- **Saída:** o Markdown mascara IDs de conta (`****1234`); o JSON traz valores com precisão total, como texto.
+- **Códigos de saída:** 0 ok, 1 erro (credencial, permissão, limite de chamadas), 2 uso incorreto.
 
 ## Começo rápido (quando a `v0.1.0` sair)
 
