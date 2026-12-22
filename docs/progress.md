@@ -158,6 +158,8 @@ erro: não foi possível abrir o profile 'secforge-finops-reader': The config pr
 Chamadas pagas nesta execução: Cost Explorer 0 (cache: 0)
 ```
 
+CI da PR #4 ([run 51117769196](https://github.com/Cosmess/secforge-fionops/actions/runs/51117769196)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências e Varredura de segredos, todos `pass`.
+
 Particularidades do moto 5.2.7 encontradas nos testes: `describe_target_groups(LoadBalancerArn=...)` responde `TargetGroupNotFound` (o scanner lista todos os target groups uma vez, o que também economiza chamadas); `register_image` ignora o mapeamento de blocos informado e cria um snapshot próprio; a conta já vem com muitos snapshots próprios, então os testes filtram por ID.
 
 Não verificado: execução contra uma conta AWS real e a forma exata das respostas do Compute Optimizer e do Cost Optimization Hub, que o moto não cobre; os testes usam Stubber, que valida parâmetros e respostas contra o modelo de serviço do botocore, mas não o conteúdo real. Os preços de referência não foram conferidos contra a Price List API (ADR-0009).
