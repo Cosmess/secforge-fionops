@@ -1,0 +1,80 @@
+# Roadmap
+
+Backlog por fase. Os critérios de aceite estão em [`docs/SPEC.md` §14](docs/SPEC.md); o estado real e as evidências ficam em [`docs/progress.md`](docs/progress.md). Uma caixa só é marcada com evidência registrada.
+
+O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`. O **Bloco B** traz a remediação e só começa depois de o Bloco A ser usado em contas reais por algumas semanas, para calibrar os scanners. Não há prazos prometidos.
+
+## Bloco A — somente leitura (`v0.1.0`)
+
+### F0 — Fundação
+
+- [ ] Pacote `secforge_finops` com `pyproject.toml`, `uv.lock`, Ruff, mypy estrito e pytest
+- [ ] Estrutura de diretórios da SPEC §4
+- [ ] `config.py`: carrega `finops.yaml` e variáveis de ambiente, com validação
+- [ ] `models.py`: `Money`, `CostRecord`, `Anomaly`, `Finding`, `ActionPlan`, `Approval` e afins
+- [ ] `config/finops.example.yaml`
+- [ ] CLI com `--help` e `version`
+- [ ] pre-commit (Ruff, gitleaks) e CI no GitHub Actions (lint, tipos, testes, bandit, pip-audit, gitleaks), actions fixadas por SHA
+
+### F1 — Custos
+
+- [ ] `aws/session.py` com reader, regiões e multi-conta (SPEC §7.1)
+- [ ] `aws/budget.py`: limite de chamadas pagas por execução e contagem por API
+- [ ] `cache/store.py`: SQLite com TTL por API
+- [ ] Collector da Cost Explorer (`GetCostAndUsage`, `GetCostForecast`, `GetDimensionValues`)
+- [ ] `analysis/costs.py`: agregações, MoM/WoW, top N, previsão
+- [ ] `secforge-finops report` em Markdown e JSON
+
+### F2 — Desperdício
+
+- [ ] Scanners: EBS solto, snapshots antigos, EIP sem associação, EC2 ocioso, NAT parado, ELB sem target
+- [ ] Filtros de precondição da SPEC §5.1 nos scanners
+- [ ] Compute Optimizer e Cost Optimization Hub, com opt-in desativado virando finding informativo
+- [ ] `secforge-finops waste`
+
+### F3 — Anomalias e agentes
+
+- [ ] Anomalias do Cost Anomaly Detection e baseline própria (mediana + MAD)
+- [ ] Correlação com CloudTrail
+- [ ] `LLMProvider` + agentes `analyst` e `reporter` (com placeholders)
+- [ ] `secforge-finops anomalies --explain`
+
+### F4 — Notificações
+
+- [ ] Notifiers: console, e-mail, Teams e Slack (só mensagem)
+- [ ] `secforge-finops run --daily | --weekly`
+
+### F5 — MCP server
+
+- [ ] Tools somente leitura da SPEC §12, com o mesmo orçamento de chamadas
+
+### F6 — Skill, onboarding e diagnóstico
+
+- [ ] Skill `finops-aws`
+- [ ] `secforge-finops init` e `secforge-finops doctor`
+- [ ] Templates IAM (JSON, CloudFormation, Terraform, StackSet)
+- [ ] README de instalação (MCP + skill) e docs de agendamento
+
+### F6b — Modo Claude Code
+
+- [ ] Agente `finops-analyst` e comandos `/custos`, `/anomalia`, `/desperdicio`, `/plano`
+- [ ] Hook `finops-guard` (só stdlib) com suíte de testes, incluindo tentativas de contorno
+- [ ] `install-claude.sh` idempotente, que mescla o hook sem apagar um `PreToolUse` existente
+
+## Bloco B — remediação (`v0.2.0`)
+
+### F7 — Remediação pela CLI
+
+- [ ] Playbooks com precondições, planner, guards, approvals, executor e auditoria encadeada
+- [ ] `plan`, `approve`, `reject`, `execute` (dry-run por padrão)
+- [ ] `propose_remediation` no MCP
+
+### F8 — Aprovação pelo Slack
+
+- [ ] Socket Mode com aprovadores em allowlist; recusas auditadas
+
+## Depois da v0.2.0 (sem compromisso)
+
+- Export da auditoria para CloudWatch Logs ou S3 com Object Lock
+- Granularidade horária e FOCUS
+- Outros provedores de nuvem

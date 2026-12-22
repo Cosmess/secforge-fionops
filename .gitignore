@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Config real, segredos e estado local
+/config/finops.yaml
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+/.secforge-finops/
+/reports/
+
+# Editor e sistema
+.DS_Store
+.idea/
+.vscode/

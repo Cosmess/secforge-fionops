@@ -1,0 +1,13 @@
+# Registros de decisão de arquitetura (ADR)
+
+Cada decisão relevante fica registrada aqui, no formato do [modelo](0000-modelo.md), na mesma PR da mudança. Decisões aceitas não são editadas: são substituídas por um novo ADR.
+
+| ADR | Título | Estado |
+|---|---|---|
+| [0001](0001-registrar-decisoes-de-arquitetura.md) | Registrar decisões de arquitetura | Aceito |
+| [0002](0002-pacote-python-unico-com-uv.md) | Pacote Python único, gerenciado com uv | Aceito |
+| [0003](0003-orquestrador-simples-sem-framework-de-agentes.md) | Orquestrador em Python simples, sem framework de agentes | Aceito |
+| [0004](0004-llm-nunca-faz-conta.md) | O LLM nunca faz conta; números entram por placeholders | Aceito |
+| [0005](0005-duas-identidades-iam-e-session-policy.md) | Duas identidades IAM e session policy por plano aprovado | Aceito |
+| [0006](0006-lancamento-somente-leitura-primeiro.md) | Lançar somente leitura primeiro | Aceito |
+| [0007](0007-nucleo-unico-com-varias-portas.md) | Núcleo único com várias portas, incluindo o modo Claude Code | Aceito |

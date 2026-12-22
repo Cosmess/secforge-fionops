@@ -1,0 +1,98 @@
+# Arquitetura
+
+Visão de como as peças se encaixam. Os requisitos detalhados estão na [especificação](SPEC.md); as razões das escolhas, nos [ADRs](adr/README.md).
+
+## Princípio central
+
+**O LLM só vê números já calculados e só devolve dados estruturados validados.** Toda chamada à AWS, toda conta e toda execução são código determinístico. O modelo explica, prioriza, redige e propõe; nunca decide sozinho o que muda na conta.
+
+## Camadas
+
+```mermaid
+flowchart TB
+    subgraph Portas
+        CLI[CLI · typer]
+        SCH[Agendado · run --daily]
+        SLK[Bot Slack · Socket Mode]
+        MCP[MCP server · stdio]
+        CC[Modo Claude Code<br/>agente + finops-guard]
+    end
+
+    subgraph Núcleo["Núcleo (secforge_finops)"]
+        COL[collectors<br/>boto3, só leitura]
+        BUD[aws/budget<br/>chamadas pagas]
+        CACHE[(cache<br/>SQLite + TTL)]
+        ANA[analysis<br/>Decimal, funções puras]
+        FIN[findings<br/>Pydantic]
+        AG[agents · LLM<br/>explica, prioriza, redige]
+        GRD[guards<br/>valida saída do LLM]
+        REM[remediation<br/>plan → approval → executor]
+        NOT[notifiers<br/>console, Slack, Teams, e-mail]
+        AUD[(audit<br/>JSONL encadeado)]
+    end
+
+    AWSR[(AWS · role reader)]
+    AWSW[(AWS · role executor)]
+
+    CLI & SCH & SLK & MCP --> COL
+    CC --> MCP
+    COL --> BUD --> AWSR
+    COL --> CACHE --> ANA --> FIN --> AG --> GRD --> REM
+    REM -- só após aprovação --> AWSW
+    FIN --> NOT
+    REM --> AUD
+```
+
+| Camada | Responsabilidade | Faz I/O? |
+|---|---|---|
+| `aws/` | Sessões, assume-role por conta, regiões, orçamento de chamadas pagas, paginação | Sim |
+| `collectors/` | Chamadas de leitura à AWS (Cost Explorer, Anomaly Detection, Compute Optimizer, Cost Optimization Hub, CloudTrail, inventário) | Sim |
+| `cache/` | SQLite em `~/.secforge-finops/`, chave por API, parâmetros e conta, TTL por API | Sim (disco local) |
+| `analysis/` | Agregações, MoM/WoW, previsão, baseline de anomalias, estimativa de economia, formatação canônica | Não |
+| `agents/` | `analyst`, `optimizer`, `reporter` sobre a interface `LLMProvider`; prompts versionados | Só a API do LLM |
+| `agents/guards.py` | Rejeita plano com playbook fora da allowlist ou recurso fora do inventário desta execução | Não |
+| `remediation/` | Playbooks com precondições, planner, aprovações, executor | Só o executor |
+| `notifiers/` | Console, Slack, Teams, e-mail; falha de um canal não derruba os outros | Sim |
+| `audit/` | Planos, aprovações, recusas e execuções em JSONL com hash encadeado | Sim (disco local) |
+| `mcp_server/` | Tools somente leitura sobre o núcleo | stdio |
+
+## Fluxo de um relatório diário
+
+1. O agendador roda `secforge-finops run --daily`.
+2. `aws/session` assume a role reader em cada conta configurada.
+3. Os collectors consultam o cache; só o que expirou vai à AWS, sempre contando no `aws/budget`.
+4. `analysis` calcula totais, deltas, previsão, anomalias e desperdício.
+5. Se houver chave do LLM, `analyst` explica anomalias e `reporter` escreve o resumo com placeholders, que o código preenche (ADR-0004).
+6. Os notifiers mandam o relatório; no fim, a CLI mostra quantas chamadas pagas foram feitas e sai com 0, 3 ou 4.
+
+## Fluxo de uma remediação (Bloco B)
+
+```mermaid
+sequenceDiagram
+    participant O as optimizer (LLM)
+    participant G as guards
+    participant P as planner
+    participant H as Humano
+    participant E as executor
+    participant AWS
+
+    O->>G: ActionPlan proposto
+    G->>G: playbook na allowlist? ARN no inventário? tag protegida?
+    G->>P: plano válido
+    P->>P: precondições do playbook + dry-run
+    P->>H: plano pendente (plan_hash, TTL)
+    H->>E: approve (CLI ou Slack, aprovador em allowlist)
+    E->>E: recalcula plan_hash, revalida recurso e precondições
+    E->>AWS: AssumeRole executor + session policy do ARN
+    E->>AWS: ação do playbook (com tag finops:action)
+    E->>E: registra na auditoria
+```
+
+## Estado local
+
+Tudo em `~/.secforge-finops/`: cache SQLite, planos e aprovações, auditoria JSONL e `guard.log` do modo Claude Code. Nada disso vai para o repositório.
+
+## Limites conhecidos
+
+- O hash encadeado da auditoria detecta adulteração acidental, mas não protege contra quem tem acesso à máquina. Export para CloudWatch Logs ou S3 com Object Lock fica para depois da v0.2.0.
+- O bot do Slack só aprova enquanto `slack-listen` estiver rodando; a aprovação pela CLI sempre funciona.
