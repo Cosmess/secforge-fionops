@@ -14,13 +14,17 @@ from typing import Literal
 
 from secforge_finops.analysis.costs import GroupName, ReportData, build_report
 from secforge_finops.analysis.periods import PeriodName, report_window
+from secforge_finops.analysis.waste import WasteReport, consolidate
 from secforge_finops.aws.budget import CallBudget
+from secforge_finops.aws.session import AwsSessions
 from secforge_finops.collectors.cost_explorer import (
     CostExplorerCollector,
     CostExplorerError,
     GroupBy,
 )
+from secforge_finops.collectors.waste_runner import resolve_accounts, run_waste_scan
 from secforge_finops.config import FX_RATE_ENV, FinOpsConfig
+from secforge_finops.models import Money
 
 DIMENSIONS: dict[str, Literal["SERVICE", "LINKED_ACCOUNT", "REGION"]] = {
     "service": "SERVICE",
@@ -154,5 +158,26 @@ def cost_report(
         forecast_period=window.forecast,
         forecast_remaining=forecast_remaining,
         warnings=tuple(warnings),
+        paid_calls=budget.as_dict(),
+    )
+
+
+def waste_report(
+    config: FinOpsConfig,
+    sessions: AwsSessions,
+    budget: CallBudget,
+    *,
+    clock: Callable[[], datetime],
+    min_savings: Decimal | None = None,
+) -> WasteReport:
+    accounts = resolve_accounts(config, sessions)
+    scan = run_waste_scan(config, sessions, budget, clock=clock, accounts=accounts)
+    minimum = config.waste.min_savings_usd if min_savings is None else min_savings
+    return consolidate(
+        scan.findings,
+        min_savings=Money(amount=minimum),
+        generated_at=clock(),
+        timezone=config.report.timezone,
+        scanned=scan.scanned,
         paid_calls=budget.as_dict(),
     )

@@ -34,6 +34,8 @@ waste:
   ebs_unattached_min_days: 7
   ec2_idle_cpu_pct: 3
   ec2_idle_days: 14
+  min_savings_usd: 10                 # achados com economia estimada menor ficam fora da lista
+  prices: {}                          # sobrescreve preços de referência (USD), ex.: { "nat.hour": "0.062" }
 
 remediation:
   enabled: false                      # desligado até o Bloco B (ADR-0006)

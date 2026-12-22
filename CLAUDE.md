@@ -22,7 +22,7 @@ Agente de FinOps para AWS da família SecForge: relatório de custos, anomalias 
 
 ## Estado
 
-Fase atual: F0 e F1 (custos) entregues; próxima é a F2 (desperdício). Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
+Fase atual: F0, F1 (custos) e F2 (desperdício) entregues; próxima é a F3 (anomalias e agentes). Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
 
 ## Fluxo de trabalho
 
@@ -65,8 +65,9 @@ uv run secforge-finops --help
 uv run secforge-finops version
 uv run secforge-finops config validate --path config/finops.example.yaml
 uv run secforge-finops report --period mtd --by service   # exige credenciais AWS reais
+uv run secforge-finops waste --min-savings 20             # exige credenciais AWS reais
 ```
 
-Testes nunca chamam a AWS: o `tests/conftest.py` isola o ambiente (sem profile, credenciais nem estado real) e usa `botocore.stub.Stubber`, que falha em qualquer chamada não prevista. Snapshots do relatório ficam em `tests/unit/__snapshots__/`; atualize com `pytest --snapshot-update` só quando a mudança no texto for intencional.
+Testes nunca chamam a AWS: o `tests/conftest.py` isola o ambiente (sem profile, credenciais nem estado real) e usa `botocore.stub.Stubber`, que falha em qualquer chamada não prevista. Os scanners de inventário são testados com `moto` (`mock_aws`); Compute Optimizer e Cost Optimization Hub, que o moto não cobre, com Stubber. Snapshots do relatório ficam em `tests/unit/__snapshots__/`; atualize com `pytest --snapshot-update` só quando a mudança no texto for intencional.
 
 Sem `uv` global (ver `docs/progress.md`, particularidades do ambiente), use as ferramentas de `.venv/bin/`.

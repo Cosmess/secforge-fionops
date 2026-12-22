@@ -47,6 +47,7 @@ jobs:
           uv run secforge-finops version
           uv run secforge-finops config validate --path config/finops.example.yaml
           uv run secforge-finops report --help
+          uv run secforge-finops waste --help
 
   audit:
     name: Auditoria de dependências
