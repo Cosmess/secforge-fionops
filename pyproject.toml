@@ -26,9 +26,11 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "boto3>=1.45,<2",
     "pydantic>=2.14,<3",
     "pyyaml>=6.0.5,<7",
     "typer>=0.29,<0.30",
+    "tzdata>=2025.2; sys_platform == 'win32'",
 ]
 
 [project.urls]
@@ -41,9 +43,11 @@ secforge-finops = "secforge_finops.cli:main"
 [dependency-groups]
 dev = [
     "bandit>=1.9,<2",
+    "boto3-stubs[ce,sts]>=1.45,<2",
     "mypy>=2.4,<3",
     "pytest>=9.2,<10",
     "ruff>=0.17.7,<0.18",
+    "syrupy>=5.5,<6",
     "types-PyYAML>=6.0.12",
 ]
 
