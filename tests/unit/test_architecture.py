@@ -1,0 +1,54 @@
+"""Regras de arquitetura verificadas no código (SPEC §5 e §15)."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+PACKAGE = Path(__file__).parents[2] / "src" / "secforge_finops"
+
+# Só estas camadas falam com a AWS (SPEC §15: I/O só em collectors, aws e executor).
+AWS_ALLOWED = ("aws", "collectors", "remediation/executor.py")
+AWS_MODULES = {"boto3", "botocore"}
+
+
+def imported_roots(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    roots: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            roots.add(node.module.split(".")[0])
+    return roots
+
+
+def test_aws_sdk_only_in_allowed_layers() -> None:
+    offenders = []
+    for path in PACKAGE.rglob("*.py"):
+        relative = path.relative_to(PACKAGE).as_posix()
+        if relative.startswith(AWS_ALLOWED):
+            continue
+        if imported_roots(path) & AWS_MODULES:
+            offenders.append(relative)
+    assert offenders == [], f"boto3/botocore fora das camadas permitidas: {offenders}"
+
+
+def test_analysis_is_pure() -> None:
+    forbidden = AWS_MODULES | {"socket", "urllib", "http", "requests", "httpx", "subprocess"}
+    offenders = [
+        path.relative_to(PACKAGE).as_posix()
+        for path in (PACKAGE / "analysis").rglob("*.py")
+        if imported_roots(path) & forbidden
+    ]
+    assert offenders == []
+
+
+def test_no_float_in_money_annotations() -> None:
+    for path in PACKAGE.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                name = node.target.id
+                if any(word in name for word in ("amount", "savings", "cost", "price")):
+                    assert "float" not in ast.unparse(node.annotation), f"{path}: {name}"
