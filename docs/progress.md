@@ -75,4 +75,4 @@ config/finops.example.yaml: configuração válida
   remediação: desligada
 ```
 
-O CI no GitHub é a evidência do Python 3.12, do pip-audit e do gitleaks (ver PR #2).
+CI da PR #2 ([run 51097464397](https://github.com/Cosmess/secforge-fionops/actions/runs/51097464397)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências (pip-audit) e Varredura de segredos (gitleaks), todos `pass`.
