@@ -12,3 +12,4 @@ Cada decisão relevante fica registrada aqui, no formato do [modelo](0000-modelo
 | [0006](0006-lancamento-somente-leitura-primeiro.md) | Lançar somente leitura primeiro | Aceito |
 | [0007](0007-nucleo-unico-com-varias-portas.md) | Núcleo único com várias portas, incluindo o modo Claude Code | Aceito |
 | [0008](0008-agregacoes-em-decimal-sem-polars.md) | Agregações em Python com Decimal, sem polars por ora | Aceito |
+| [0009](0009-precos-de-referencia-para-desperdicio.md) | Preços de referência para estimar o desperdício | Aceito |

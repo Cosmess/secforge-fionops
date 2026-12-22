@@ -153,8 +153,13 @@ class FindingKind(StrEnum):
     ELB_NO_TARGETS = "elb_no_targets"
     RIGHTSIZING = "rightsizing"
     SAVINGS_PLANS = "savings_plans"
+    HUB_RECOMMENDATION = "hub_recommendation"
     OPT_IN_MISSING = "opt_in_missing"
     ACCOUNT_UNREACHABLE = "account_unreachable"
+    SCAN_FAILED = "scan_failed"
+
+
+FindingSource = Literal["scanner", "compute_optimizer", "cost_optimization_hub", "system"]
 
 
 class Finding(_Model):
@@ -171,6 +176,8 @@ class Finding(_Model):
     account_id: AccountId | None = None
     region: str | None = None
     resource_arn: Arn | None = None
+    resource_id: str | None = None
+    source: FindingSource = "scanner"
     estimated_monthly_savings: Money | None = None
     blockers: tuple[str, ...] = ()
     details: dict[str, str] = Field(default_factory=dict)

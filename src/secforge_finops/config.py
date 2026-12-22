@@ -24,6 +24,7 @@ from pydantic import (
     model_validator,
 )
 
+from secforge_finops.analysis.prices import DEFAULT_PRICES
 from secforge_finops.models import PLAYBOOK_IDS, AccountId, CurrencyCode, Region
 
 CONFIG_ENV = "SECFORGE_FINOPS_CONFIG"
@@ -120,6 +121,28 @@ class WasteConfig(_Section):
     ebs_unattached_min_days: int = Field(default=7, ge=0)
     ec2_idle_cpu_pct: Decimal = Field(default=Decimal(3), ge=0, le=100)
     ec2_idle_days: int = Field(default=14, ge=1, le=90)
+    min_savings_usd: Decimal = Field(default=Decimal(10), ge=0)
+    # Sobrescreve preços de referência (analysis/prices.py, ADR-0009), em USD.
+    prices: dict[str, Decimal] = Field(default_factory=dict)
+
+    @field_validator("prices", mode="before")
+    @classmethod
+    def _prices_as_text(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: Decimal(str(v)) if isinstance(v, float) else v for k, v in value.items()}
+        return value
+
+    @field_validator("prices")
+    @classmethod
+    def _known_prices(cls, value: dict[str, Decimal]) -> dict[str, Decimal]:
+        unknown = sorted(set(value) - set(DEFAULT_PRICES))
+        if unknown:
+            msg = f"preços desconhecidos: {', '.join(unknown)}"
+            raise ValueError(msg)
+        if any(price < 0 for price in value.values()):
+            msg = "preços não podem ser negativos"
+            raise ValueError(msg)
+        return value
 
 
 class RemediationConfig(_Section):
