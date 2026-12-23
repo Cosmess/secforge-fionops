@@ -294,4 +294,6 @@ configuração não encontrada em /nao/existe.yaml. Copie config/finops.example.
 1
 ```
 
+CI da PR #7 ([run 51207433286](https://github.com/Cosmess/secforge-fionops/actions/runs/51207433286)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências (pip-audit, já com o `mcp` e as dependências dele) e Varredura de segredos, todos `pass`.
+
 Não verificado: uso dentro do Claude Code e do Claude Desktop de verdade (o teste por stdio usa o cliente do próprio SDK) e respostas de uma conta AWS real.
