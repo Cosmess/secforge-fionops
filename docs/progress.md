@@ -255,4 +255,6 @@ erro: use exatamente uma opção: --daily ou --weekly
 exit=2
 ```
 
+CI da PR #6 ([run 51204482482](https://github.com/Cosmess/secforge-fionops/actions/runs/51204482482)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências (pip-audit, já com o `jinja2`) e Varredura de segredos, todos `pass`.
+
 Não verificado: envio real para um workspace do Slack, um canal do Teams e um servidor SMTP (sem tokens neste ambiente; os testes usam transportes falsos), e execução contra uma conta AWS real. O formato do Block Kit e da mensagem do Workflows segue a documentação pública das plataformas, não uma resposta real; o escape do Markdown no Teams depende do renderizador dele aceitar barra invertida.
