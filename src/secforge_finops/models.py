@@ -330,6 +330,7 @@ class PlanStatus(StrEnum):
     EXECUTED = "executado"
     FAILED = "falhou"
     EXPIRED = "expirado"
+    SUPERSEDED = "substituído"
 
 
 OPEN_STATUSES = frozenset({PlanStatus.PENDING, PlanStatus.APPROVED})
