@@ -8,7 +8,7 @@ Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família S
 
 [![License: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](https://github.com/Cosmess/secforge-fionops/blob/main/LICENSE) [![PyPI](https://img.shields.io/pypi/v/secforge-finops.svg)](https://pypi.org/project/secforge-finops/)
 
-> **Status:** `v0.2.1`: leitura (custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code) e remediação pela CLI com aprovação pelo Slack. Testada numa conta AWS real pelo [roteiro do operador](https://github.com/Cosmess/secforge-fionops/blob/main/docs/checklist-teste.md), com os achados corrigidos nesta versão; a aprovação pelo Slack tem só testes automatizados. Mudanças no [CHANGELOG](https://github.com/Cosmess/secforge-fionops/blob/main/CHANGELOG.md); o estado com evidências fica em [`docs/progress.md`](https://github.com/Cosmess/secforge-fionops/blob/main/docs/progress.md).
+> **Status:** `v0.3.0`: leitura (custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code) e remediação pela CLI com aprovação pelo Slack. Testada numa conta AWS real pelo [roteiro do operador](https://github.com/Cosmess/secforge-fionops/blob/main/docs/checklist-teste.md), com os achados corrigidos nesta versão; a aprovação pelo Slack tem só testes automatizados. Mudanças no [CHANGELOG](https://github.com/Cosmess/secforge-fionops/blob/main/CHANGELOG.md); o estado com evidências fica em [`docs/progress.md`](https://github.com/Cosmess/secforge-fionops/blob/main/docs/progress.md).
 
 ## O que ele faz
 

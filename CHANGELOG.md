@@ -4,6 +4,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-12-23
+
+Primeira versão publicada pelo workflow a partir da tag e a primeira com o modo Claude Code dentro do pacote.
+
 ### Adicionado
 
 - `secforge-finops install-claude [--claude-dir DIR] [--no-mcp] [--uninstall]`: instala o modo Claude Code direto do pacote do PyPI, sem clone. O wheel leva `install-claude.sh`, `claude/` e a skill `finops-aws` em `secforge_finops/_claude/`; o script continua sendo a única implementação do instalador. O workflow de publicação confere que esses arquivos estão no wheel.
@@ -61,6 +65,7 @@ Encontrados no teste do operador numa conta real (23/12/2026); correção previs
 - F8: aprovação pelo Slack. `secforge-finops slack-listen` (Socket Mode, `slack_bolt` 1.31.2 e `slack_sdk` 3.53.0, MIT) atende os botões Aprovar/Recusar só de `approvers.slack_user_ids`, com `plan_hash` no botão, recusa auditada e efêmera e plano expirado recusado; execução logo após a aprovação só com `remediation.execute_on_slack_approval`. `plan --notify` e `run --weekly` (`remediation.plan_on_weekly`) mandam os planos novos com botões e o comando da CLI. Manifest do app em `docs/slack/`. Testes sem rede: o `conftest` bloqueia `socket.connect` e o IMDS do botocore. ADR-0017.
 - README em inglês, chinês e russo (`README.en.md`, `README.zh-CN.md`, `README.ru.md`), com seletor de idioma; roteiro de teste do operador (`docs/checklist-teste.md`).
 
-[Não lançado]: https://github.com/Cosmess/secforge-fionops/compare/v0.2.1...HEAD
+[Não lançado]: https://github.com/Cosmess/secforge-fionops/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Cosmess/secforge-fionops/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Cosmess/secforge-fionops/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Cosmess/secforge-fionops/releases/tag/v0.2.0
