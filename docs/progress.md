@@ -395,5 +395,7 @@ $ claude mcp get nao-existe-xyz; echo $?            # Claude Code 2.1.326
 1
 ```
 
+CI da PR #9 ([run 51214829703](https://github.com/Cosmess/secforge-fionops/actions/runs/51214829703)): Testes (Python 3.12) e (Python 3.14), com a suíte do guard, `shellcheck` do instalador e ruff/mypy nos scripts, Auditoria de dependências e Varredura de segredos, todos `pass`.
+
 Não verificado: o hook dentro de uma sessão real do Claude Code (o formato segue a documentação; os testes chamam o script como o Claude Code chama, por stdin), o registro real do MCP pelo instalador (os testes usam um `claude` falso) e o código de saída de `claude mcp get` para um servidor existente (só o de ausente foi observado).
 
