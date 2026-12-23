@@ -6,6 +6,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Corrigido
 
+- MCP: a máscara de ID de conta não pega mais o sufixo de um ID de plano sorteado só com dígitos (`plan-` + 12 hex), nem trechos de IDs hexadecimais de recurso; causava falha intermitente no CI e um ID de plano inválido na resposta de `propose_remediation`.
 - Slack: a mensagem do plano mascara o ID da conta (`****1234`), como os relatórios; a saída local do `plan` e do `plans` continua com o ID completo, para o operador conferir.
 - Auditoria: teste garante que um `execute --execute` repetido num plano já executado fica registrado como `execution_abortado` (o achado do teste do operador não se reproduziu: o código já gravava o evento).
 - `plan`: com um plano aberto (inclusive aprovado) cujo recurso mudou, o plano antigo vira `substituído` (status novo, evento `plan_superseded` na auditoria) e sai um plano novo; antes, o `plan` devolvia o plano antigo e o executor abortava sem saída. O MCP devolve `superseded` em `propose_remediation`.

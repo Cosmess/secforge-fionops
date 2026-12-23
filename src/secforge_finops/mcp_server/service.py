@@ -55,9 +55,10 @@ from secforge_finops.render import (
 )
 
 MAX_RESULT_CHARS = 200_000
-# 12 dígitos isolados: ID de conta solto ou dentro de ARN. Dígitos colados a um ponto
-# ficam de fora, para não mexer em valores como "12.345678901234".
-_ACCOUNT_ID = re.compile(r"(?<![\d.])\d{12}(?![\d.])")
+# 12 dígitos isolados: ID de conta solto ou dentro de ARN. Ficam de fora dígitos colados
+# a ponto ou letra (valores como "12.345678901234", IDs hexadecimais de recurso) e o
+# sufixo de um ID de plano: `plan-` + 12 hex pode sair só com dígitos.
+_ACCOUNT_ID = re.compile(r"(?<![\w.])(?<!plan-)\d{12}(?![\w.])")
 
 
 def mask(value: Any) -> Any:

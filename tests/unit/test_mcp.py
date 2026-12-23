@@ -196,6 +196,14 @@ def test_mask_keeps_decimals_and_masks_arns() -> None:
     }
 
 
+def test_mask_spares_plan_ids_and_hex_resource_ids() -> None:
+    # Falha intermitente do CI: `plan-` + 12 hex sorteado só com dígitos era mascarado.
+    assert mask("plan-123456789012") == "plan-123456789012"
+    assert mask("vol-0123456789012abcd") == "vol-0123456789012abcd"
+    masked = mask(f"conta {ACCOUNT} e bucket logs-{ACCOUNT}")
+    assert masked == "conta ****3333 e bucket logs-****3333"
+
+
 def test_recommendation_sources_split_savings_plans() -> None:
     rightsizing = finding(FindingKind.RIGHTSIZING, "30", resource_id="i-1")
     hub_stop = finding(
