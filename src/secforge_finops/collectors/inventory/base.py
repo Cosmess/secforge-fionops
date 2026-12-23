@@ -24,18 +24,6 @@ from secforge_finops.aws.session import BOTO_CONFIG
 from secforge_finops.config import WasteConfig
 from secforge_finops.models import Finding, FindingKind, FindingSource, Money
 
-# Tags que indicam recurso gerenciado por outro serviço (SPEC §5.1).
-MANAGED_TAG_PREFIXES: tuple[tuple[str, str], ...] = (
-    ("aws:autoscaling:groupName", "instância de Auto Scaling Group (o stop vira substituição)"),
-    ("eks:cluster-name", "nó de cluster EKS"),
-    ("aws:eks:cluster-name", "nó de cluster EKS"),
-    ("kubernetes.io/cluster/", "nó de cluster Kubernetes"),
-    ("AmazonECSManaged", "instância gerenciada pelo ECS"),
-    ("elasticbeanstalk:environment-name", "instância do Elastic Beanstalk"),
-    ("aws:elasticmapreduce:job-flow-id", "nó de cluster EMR"),
-    ("aws:batch:compute-environment", "instância do AWS Batch"),
-)
-
 
 @dataclass(frozen=True)
 class ScanContext:
@@ -50,26 +38,6 @@ class ScanContext:
 
     def client(self, service: str, *, config: Config = BOTO_CONFIG) -> Any:
         return self.session.client(service, region_name=self.region, config=config)  # type: ignore[call-overload]
-
-
-def tags_of(items: Iterable[Mapping[str, Any]] | None) -> dict[str, str]:
-    """Converte `[{"Key": k, "Value": v}]` em dict; conteúdo da AWS é dado não confiável."""
-    return {str(item.get("Key", "")): str(item.get("Value", "")) for item in items or []}
-
-
-def protection_blockers(tags: Mapping[str, str], protected_tag_key: str) -> list[str]:
-    if tags.get(protected_tag_key, "").strip().lower() == "true":
-        return [f"protegido pela tag {protected_tag_key}=true"]
-    return []
-
-
-def managed_blockers(tags: Mapping[str, str]) -> list[str]:
-    reasons: list[str] = []
-    for key in tags:
-        for prefix, reason in MANAGED_TAG_PREFIXES:
-            if key.startswith(prefix) and reason not in reasons:
-                reasons.append(reason)
-    return reasons
 
 
 def finding_id(kind: FindingKind, *parts: str) -> str:

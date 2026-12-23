@@ -42,10 +42,12 @@ waste:
   prices: {}                          # sobrescreve preços de referência (USD), ex.: { "nat.hour": "0.062" }
 
 remediation:
-  enabled: false                      # desligado até o Bloco B (ADR-0006)
+  enabled: false                      # liga plan/approve/execute; exige a role executor (docs/remediacao.md)
   enabled_playbooks: [ebs_snapshot_and_delete, eip_release, ec2_stop]
   protected_tag_key: finops:protected
-  approval_ttl_hours: 24
+  approval_ttl_hours: 24             # aprovação e plano pendente expiram depois disso
+  snapshot_timeout_minutes: 30       # espera do snapshot antes de apagar um volume
+  findings_max_age_hours: 24         # planos só saem de um `waste` recente
 
 approvers:
   slack_user_ids: []

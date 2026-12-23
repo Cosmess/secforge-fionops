@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 import yaml
 
-from secforge_finops.mcp_server.server import EXPOSED_TOOLS
+from secforge_finops.mcp_server.server import EXPOSED_TOOLS, PLAN_TOOLS
 
 ROOT = Path(__file__).parents[2]
 HOOKS = ROOT / "claude" / "hooks"
@@ -128,7 +128,7 @@ class TestContent:
         assert meta["name"] == "finops-analyst"
         assert meta["description"]
         tools = tools_in(meta["tools"])
-        assert tools == {MCP_PREFIX + name for name in EXPOSED_TOOLS}
+        assert tools == {MCP_PREFIX + name for name in (*EXPOSED_TOOLS, *PLAN_TOOLS)}
         assert "Nunca faça conta" in body
 
     @pytest.mark.parametrize("name", ["custos", "anomalia", "desperdicio", "plano"])
@@ -136,14 +136,17 @@ class TestContent:
         meta, body = frontmatter(ROOT / "claude" / "commands" / f"{name}.md")
         assert meta["description"]
         assert meta["disable-model-invocation"] is True
-        assert tools_in(meta["allowed-tools"]) <= {MCP_PREFIX + tool for tool in EXPOSED_TOOLS}
+        allowed = {MCP_PREFIX + tool for tool in (*EXPOSED_TOOLS, *PLAN_TOOLS)}
+        assert tools_in(meta["allowed-tools"]) <= allowed
         assert "$ARGUMENTS" in body
 
     def test_only_existing_tools_are_mentioned(self) -> None:
         for path in (ROOT / "claude").rglob("*.md"):
             text = path.read_text(encoding="utf-8")
             mentioned = set(re.findall(r"\b(?:get|list|propose|approve|execute)_[a-z_]+\b", text))
-            assert mentioned <= set(EXPOSED_TOOLS), (path, mentioned)
+            # `approve_command` é um campo do resultado de propose_remediation, não uma tool.
+            mentioned -= {"approve_command"}
+            assert mentioned <= {*EXPOSED_TOOLS, *PLAN_TOOLS}, (path, mentioned)
 
     def test_plan_command_never_approves(self) -> None:
         _, body = frontmatter(ROOT / "claude" / "commands" / "plano.md")

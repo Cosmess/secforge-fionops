@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from secforge_finops.analysis.blockers import managed_blockers, protection_blockers, tags_of
 from secforge_finops.collectors.inventory.base import (
     ScanContext,
     ec2_arn,
     make_finding,
-    managed_blockers,
     paginate,
-    protection_blockers,
-    tags_of,
 )
 from secforge_finops.collectors.inventory.metrics import MetricQuery, daily_values
 from secforge_finops.models import Finding, FindingKind

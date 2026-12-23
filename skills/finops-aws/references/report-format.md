@@ -24,7 +24,7 @@ Tabela com tipo, recurso, conta/região (mascarada como veio), economia estimada
 ## 5. Próximos passos
 
 - O que a pessoa pode decidir agora.
-- Para remediar: a ação passa por um plano aprovado por uma pessoa (Bloco B); nada foi alterado.
+- Para remediar: a ação passa por um plano aprovado por uma pessoa, no terminal dela (`secforge-finops approve <plan-id>`); nada foi alterado.
 - Pré-requisitos faltando: `secforge-finops doctor`.
 
 ## Avisos fixos

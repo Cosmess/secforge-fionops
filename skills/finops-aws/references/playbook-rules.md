@@ -9,8 +9,9 @@ A remediação só existe por playbooks de uma lista fechada, sempre com aprova�
 | `ebs_snapshot_and_delete` | Snapshot do volume solto e depois exclusão | Sim, pelo snapshot |
 | `eip_release` | Libera Elastic IP sem associação | Não garante o mesmo IP de volta |
 | `ec2_stop` | Para (nunca termina) instância ociosa | Sim, basta iniciar |
+| `snapshot_delete` | Apaga snapshot antigo (desligado por padrão) | Não, salvo regra da Lixeira |
 
-Não existe playbook para comprar Savings Plans ou Reserved Instances, redimensionar, terminar instância nem apagar snapshot avulso fora dessas regras. Recomendações desse tipo são só informativas.
+Não existe playbook para comprar Savings Plans ou Reserved Instances, redimensionar ou terminar instância. Recomendações desse tipo são só informativas.
 
 ## Quando um achado não pode virar plano
 
@@ -25,8 +26,8 @@ Não sugira contornar um bloqueio (por exemplo, tirar a tag de proteção).
 
 ## Como a aprovação funciona
 
-1. Um plano pendente é gerado a partir do achado (Bloco B da ferramenta).
-2. Uma pessoa aprova pela CLI, digitando o ID do recurso, ou pelo Slack, se estiver na lista de aprovadores.
-3. A execução refaz as checagens, roda primeiro em dry-run e marca o recurso com `finops:action`.
+1. Um plano pendente é gerado a partir do achado: `secforge-finops plan` no terminal ou, com a remediação ligada, a tool `propose_remediation`. O plano relê o recurso e recusa o que tiver bloqueio.
+2. Uma pessoa aprova no terminal dela com `secforge-finops approve <plan-id>`, digitando o ID do recurso. A aprovação fica presa ao plano e expira.
+3. `secforge-finops execute <plan-id>` refaz as checagens e roda em dry-run; só com `--execute` a mudança acontece, e o recurso fica marcado com `finops:action`.
 
-Você não aprova, não executa e não mostra comandos que mudem a conta.
+Você pode propor o plano quando o operador pedir e mostrar o comando de aprovação. Não aprova, não executa e não mostra comandos que mudem a conta.

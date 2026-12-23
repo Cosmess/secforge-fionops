@@ -12,7 +12,7 @@ import yaml
 
 from secforge_finops import onboarding
 from secforge_finops.collectors.diagnostics import PROBES
-from secforge_finops.mcp_server.server import EXPOSED_TOOLS
+from secforge_finops.mcp_server.server import EXPOSED_TOOLS, PLAN_TOOLS
 
 ROOT = Path(__file__).parents[2]
 IAM = ROOT / "src" / "secforge_finops" / "iam"
@@ -135,7 +135,8 @@ def test_skill_only_mentions_existing_tools() -> None:
     for text in skill_texts().values():
         mentioned |= set(re.findall(r"\b(?:get|list|propose|approve|execute)_[a-z_]+\b", text))
     assert mentioned
-    assert mentioned <= set(EXPOSED_TOOLS), mentioned - set(EXPOSED_TOOLS)
+    known = {*EXPOSED_TOOLS, *PLAN_TOOLS}
+    assert mentioned <= known, mentioned - known
 
 
 def test_skill_links_exist() -> None:

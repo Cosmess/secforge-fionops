@@ -6,6 +6,7 @@ server (F5) sem duplicar regras.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -36,6 +37,7 @@ from secforge_finops.analysis.run import PLANS, PartFailure, RunKind, RunReport,
 from secforge_finops.analysis.waste import WasteReport, consolidate
 from secforge_finops.aws.budget import BudgetExceededError, CallBudget
 from secforge_finops.aws.session import AwsSessionError, AwsSessions
+from secforge_finops.cache.findings import save_inventory
 from secforge_finops.collectors.anomalies import AnomalyCollector
 from secforge_finops.collectors.cloudtrail import CloudTrailError, client_for, write_events
 from secforge_finops.collectors.cost_explorer import (
@@ -258,7 +260,7 @@ def waste_report(
     accounts = resolve_accounts(config, sessions)
     scan = run_waste_scan(config, sessions, budget, clock=clock, accounts=accounts)
     minimum = config.waste.min_savings_usd if min_savings is None else min_savings
-    return consolidate(
+    report = consolidate(
         scan.findings,
         min_savings=Money(amount=minimum),
         generated_at=clock(),
@@ -266,6 +268,11 @@ def waste_report(
         scanned=scan.scanned,
         paid_calls=budget.as_dict(),
     )
+    # Inventário para os planos (SPEC §5, regra 3). Falhar ao gravar não derruba o
+    # relatório: o `plan` avisa que não há inventário.
+    with contextlib.suppress(OSError):
+        save_inventory(report, now=report.generated_at)
+    return report
 
 
 @dataclass

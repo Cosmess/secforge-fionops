@@ -1,7 +1,7 @@
 """Sessões AWS de leitura (SPEC §5, regra 1, e §7.1).
 
 Este módulo só cria sessões da identidade **reader**. A role executor é
-assumida exclusivamente em `remediation/executor.py` (Bloco B).
+assumida exclusivamente em `remediation/executor.py`, após aprovação válida.
 
 - Custos: lidos uma vez pela identidade base (conta de gerenciamento ou com
   acesso delegado ao Billing), com o cliente da Cost Explorer em `us-east-1`.

@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 
 from secforge_finops import cli
 from secforge_finops.aws.session import AwsSessionError
+from secforge_finops.cache.findings import InventorySnapshot, inventory_path
 from tests.conftest import FakeClock
 
 runner = CliRunner()
@@ -134,6 +135,9 @@ def test_waste_markdown_exits_3_when_there_are_findings(
     assert "1 recomendação(ões) da AWS" in out
     assert "Nada foi alterado na conta" in out
     assert "CloudWatch" not in result.stderr  # sem instâncias, nenhuma métrica paga
+    # O inventário fica salvo para o `plan` (SPEC §5, regra 3).
+    saved = InventorySnapshot.model_validate_json(inventory_path().read_text(encoding="utf-8"))
+    assert any(f.resource_arn == volume_arn for f in saved.report.findings)
 
 
 def test_unreachable_account_makes_scan_partial(session: MixedSession, tmp_path: Path) -> None:

@@ -98,15 +98,72 @@ def test_mcp_sdk_only_in_mcp_server() -> None:
     assert offenders == []
 
 
-def test_mcp_server_never_reaches_remediation() -> None:
-    """Aprovar e executar nunca passam pelo MCP (SPEC §5): nem import do pacote de remediação."""
+MCP_REMEDIATION_ALLOWED = {
+    "secforge_finops.remediation.planner",
+    "secforge_finops.remediation.store",
+    "secforge_finops.remediation.describe",
+}
+DECISION_MODULES = {
+    "secforge_finops.remediation.approvals",
+    "secforge_finops.remediation.executor",
+}
+
+
+def _module_path(module: str) -> Path | None:
+    relative = module.removeprefix("secforge_finops").lstrip(".").replace(".", "/")
+    for candidate in (PACKAGE / f"{relative}.py", PACKAGE / relative / "__init__.py"):
+        if relative and candidate.exists():
+            return candidate
+    return None
+
+
+def _reachable(start: Path) -> set[str]:
+    """Módulos do pacote alcançados a partir de `start`, por import absoluto."""
+    seen: set[str] = set()
+    pending = [start]
+    while pending:
+        path = pending.pop()
+        for module in imported_modules(path):
+            if not module.startswith("secforge_finops") or module in seen:
+                continue
+            seen.add(module)
+            if (found := _module_path(module)) is not None:
+                pending.append(found)
+    return seen
+
+
+def test_mcp_server_never_reaches_approval_or_executor() -> None:
+    """Aprovar e executar nunca passam pelo MCP (SPEC §5; ADR-0016).
+
+    O MCP importa só planner, store e describe da remediação, e nada do que ele alcança,
+    nem indiretamente, chega a approvals ou executor.
+    """
     for path in (PACKAGE / "mcp_server").rglob("*.py"):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module:
-                assert "remediation" not in node.module, path
-            if isinstance(node, ast.Import):
-                assert not any("remediation" in alias.name for alias in node.names), path
+        direct = {m for m in imported_modules(path) if "remediation" in m}
+        assert direct <= MCP_REMEDIATION_ALLOWED, (path, direct - MCP_REMEDIATION_ALLOWED)
+        assert not _reachable(path) & DECISION_MODULES, path
+
+
+def test_executor_role_only_in_executor() -> None:
+    """Só o executor menciona a role executor e assume role com session policy."""
+    offenders = [
+        path.relative_to(PACKAGE).as_posix()
+        for path in PACKAGE.rglob("*.py")
+        if path.relative_to(PACKAGE).as_posix() != "remediation/executor.py"
+        and "executor_role_name" in path.read_text(encoding="utf-8")
+        and path.name not in {"config.py", "onboarding.py", "diagnostics.py"}
+    ]
+    assert offenders == []
+
+
+def test_planner_and_playbooks_never_write() -> None:
+    """Planner, guards e playbooks não alcançam o executor."""
+    for name in ("planner.py", "approvals.py", "store.py", "describe.py"):
+        assert "secforge_finops.remediation.executor" not in _reachable(
+            PACKAGE / "remediation" / name
+        ), name
+    for path in (PACKAGE / "remediation" / "playbooks").glob("*.py"):
+        assert not imported_roots(path) & AWS_MODULES, path
 
 
 def imported_modules(path: Path) -> set[str]:

@@ -8,9 +8,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-22
 
-**Onde paramos:** fundação da documentação (PR #1) e F0 a F6 (PRs #2 a #8) mergeadas. F6b (modo Claude Code) entregue na PR #9: agente `finops-analyst`, comandos `/custos`, `/anomalia`, `/desperdicio`, `/plano`, hook `finops-guard` com suíte de 162 casos e `install-claude.sh`. Com isso o Bloco A (`v0.1.0`, somente leitura) está completo no código; falta o teste do operador no Claude Code de verdade e numa conta AWS real antes de marcar a versão.
+**Onde paramos:** fundação da documentação (PR #1), F0 a F6 (PRs #2 a #8) e F6b (PR #9) mergeadas: o Bloco A (`v0.1.0`, somente leitura) está completo no código. F7 (remediação pela CLI) entregue na PR #10: playbooks com precondições, planner determinístico a partir do inventário do `waste`, guard, aprovação na CLI presa ao `plan_hash`, executor que revalida tudo e assume a role executor com `ExternalId` e session policy, auditoria JSONL encadeada, `plan/plans/approve/reject/execute/audit` e `propose_remediation`/`get_plan_status` no MCP. Falta o teste do operador no Claude Code e numa conta AWS real (Bloco A e F7) antes de marcar versões.
 
-**Próximo passo:** F7 (remediação pela CLI, Bloco B): playbooks com precondições (SPEC §5.1), planner, guards, approvals com `plan_hash` e TTL, executor com session policy restrita ao ARN, auditoria JSONL encadeada, `plan/approve/reject/execute` na CLI e `propose_remediation`/`get_plan_status` no MCP. Ao entregar, atualizar `/plano` e a skill para usar `propose_remediation` e acrescentar casos ao `finops-guard-test` se surgir comando novo.
+**Próximo passo:** F8 (aprovação pelo Slack, Socket Mode): `slack-listen`, botões Aprovar/Recusar com `plan_id`, aprovador só de `approvers.slack_user_ids` (a função `approver_allowed` já trata o canal `slack`), recusa e plano expirado auditados, e mensagem com o comando da CLI quando o listener não estiver de pé. Junto: `run --weekly` gerar planos pendentes e enviá-los com botões (anotado no ROADMAP). Para o Slack, conferir a versão e a licença do `slack_bolt`/`slack_sdk` antes de adicionar.
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
@@ -32,7 +32,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 | F5 — MCP server | Concluída | #7 |
 | F6 — Skill, onboarding e diagnóstico | Concluída | #8 |
 | F6b — Modo Claude Code | Concluída | #9 |
-| F7 — Remediação pela CLI | Não iniciada | — |
+| F7 — Remediação pela CLI | Concluída | #10 |
 | F8 — Aprovação pelo Slack | Não iniciada | — |
 
 ## Registro
@@ -399,3 +399,58 @@ CI da PR #9 ([run 51214829703](https://github.com/Cosmess/secforge-fionops/actio
 
 Não verificado: o hook dentro de uma sessão real do Claude Code (o formato segue a documentação; os testes chamam o script como o Claude Code chama, por stdin), o registro real do MCP pelo instalador (os testes usam um `claude` falso) e o código de saída de `claude mcp get` para um servidor existente (só o de ausente foi observado).
 
+### 2026-12-22 — F7: remediação pela CLI
+
+Entregue:
+
+- `remediation/playbooks/`: `ebs_snapshot_and_delete`, `eip_release`, `ec2_stop` e `snapshot_delete` (fora de `enabled_playbooks` por padrão). Puros: precondições da SPEC §5.1 sobre o estado lido pela reader, passos declarativos (a tag `finops:action` primeiro), ações IAM e ARNs da session policy, impressão digital do estado. Registro com checagem de consistência contra `PLAYBOOK_IDS` e `PLAYBOOK_FOR_KIND` no import.
+- `collectors/resource_state.py`: estado atual de volume, EIP (com PTR), instância (instance store pelo tipo, `DisableApiStop`, ASG) e snapshot (AMI, Backup, compartilhamento), só com a role reader. As regras de bloqueio comuns foram para `analysis/blockers.py` (puro), usadas pelos scanners e pelos playbooks.
+- `cache/findings.py`: o `waste` (e `run --weekly` e `list_waste`, pelo `pipeline.waste_report`) salva o inventário; o planner só aceita achados dele, com idade máxima `remediation.findings_max_age_hours`.
+- `agents/guards.py`, `remediation/planner.py`, `store.py`, `approvals.py`, `describe.py`, `executor.py` e `audit/log.py`, como no ADR-0016.
+- CLI: `plan`, `plans`, `approve`, `reject`, `execute`, `audit verify|show`. Config nova: `remediation.snapshot_timeout_minutes` e `findings_max_age_hours`.
+- MCP: `propose_remediation` e `get_plan_status`, só com `remediation.enabled`; `/plano`, o agente `finops-analyst` e a skill usam as duas. `finops-guard`: `execute` sem `--execute` e `reject` perguntam; `--execute=…` é negado (168 casos).
+- `docs/remediacao.md`, ADR-0016 (com nota no ADR-0013), T19 no modelo de ameaças, notas na SPEC §5, §9 e §12, README, arquitetura, CHANGELOG, ROADMAP e CI (smoke dos comandos novos).
+
+Decisões que não estavam na SPEC (ADR-0016): plano determinístico sem o agente `optimizer`; dry-run sem aprovação só local; waiter do snapshot pela reader; `reject` também revoga aprovação; guard pergunta antes do dry-run, porque ele assume a role executor.
+
+Critérios de aceite da SPEC §14 (F7), com os testes que os cobrem:
+
+- ARN fora do inventário rejeitado: `test_playbooks.py::TestGuard::test_plan_outside_inventory_is_rejected`, `test_flow.py::TestPlanner::test_finding_outside_inventory_is_rejected`.
+- Tag protegida bloqueia: `test_protection_tag_blocks_every_playbook`, `test_protected_resource_never_becomes_a_plan`, `test_protection_added_after_approval_aborts`.
+- Executor não consegue alterar a tag de proteção: os passos só gravam `finops:action` e `finops:source-volume` (`test_steps_only_write_allowed_tags_and_mark_the_plan`); a session policy só libera ações da política da executor, que nega `CreateTags`/`DeleteTags` na chave (`test_session_policy_is_scoped_to_the_plan`; a política IAM já tinha teste na F6).
+- ASG/EKS/spot bloqueados e snapshot de AMI/Backup bloqueado: `test_ec2_stop_blockers`, `test_snapshot_delete_blockers`.
+- Hash divergente aborta: `test_tampered_plan_aborts` (plano editado no disco depois da aprovação).
+- TTL expirado aborta: `test_expired_approval_aborts`, `test_expired_plan_cannot_be_approved`.
+- Dry-run padrão: `test_approved_dry_run_changes_nothing` (nenhuma tag, snapshot ou exclusão) e `test_unapproved_dry_run_is_local_only` (a sessão base explode se usada).
+- Além disso: fluxo completo com snapshot marcado e volume apagado, EIP liberado e instância parada, snapshot antigo apagado, recurso alterado ou apagado aborta, sem `ExternalId` aborta, timeout do snapshot mantém o volume, DryRun recusado ou sem `DryRunOperation` aborta, auditoria detecta edição, exclusão, troca de ordem e linha inválida, ID de plano com `../` recusado, MCP nunca alcança `approvals`/`executor` (teste de arquitetura transitivo).
+
+Evidência local (macOS, Python 3.14.7):
+
+```text
+$ .venv/bin/ruff check src tests claude && .venv/bin/ruff format --check src tests claude
+All checks passed!
+138 files already formatted
+$ .venv/bin/mypy && .venv/bin/mypy --strict claude/hooks/finops-guard-test
+Success: no issues found in 129 source files
+Success: no issues found in 1 source file
+$ .venv/bin/pytest -q
+482 passed in 80.69s (0:01:20)
+$ .venv/bin/bandit -q -c pyproject.toml -r src; echo $?
+0
+$ python3 claude/hooks/finops-guard-test claude/hooks/finops-guard
+finops-guard: 168/168 casos ok
+$ shellcheck install-claude.sh; echo $?
+0
+$ SECFORGE_FINOPS_HOME=<descartável> secforge-finops plan -c config/finops.example.yaml; echo $?
+erro: remediação desligada. Ligue remediation.enabled na configuração e crie a role executor (ver docs/remediacao.md).
+1
+$ secforge-finops plans ../x; echo $?
+erro: ID de plano inválido: '../x' (formato plan-<12 hex>)
+1
+```
+
+Sondagem do moto 5.x antes dos testes: `create_tags`, `create_snapshot`, `delete_volume`, `release_address`, `stop_instances` e `delete_snapshot` com `DryRun=True` respondem `DryRunOperation`; `sts:AssumeRole` com `Policy` e `ExternalId` devolve credenciais temporárias; o waiter `snapshot_completed` passa na primeira consulta.
+
+CI da PR #10: (preencher com o run).
+
+Não verificado: execução numa conta AWS real (a avaliação da session policy e da `DenyProtectionTagTampering` pelo IAM de verdade, que o moto não aplica), o fluxo `approve` num terminal real (os testes injetam o TTY e a resposta) e as tools de plano num cliente MCP real.

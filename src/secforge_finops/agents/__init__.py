@@ -1,1 +1,1 @@
-"""Agentes de LLM (analyst, optimizer, reporter) e validação da saída deles (F3, F7)."""
+"""Agentes de LLM (analyst, reporter), validação da saída deles e o guard de planos."""
