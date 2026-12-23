@@ -4,6 +4,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-23
+
+Primeira versão marcada. Inclui todo o escopo planejado para a `v0.1.0` (Bloco A, somente leitura), que não teve tag própria, e o Bloco B (remediação e aprovação pelo Slack).
+
+### Problemas conhecidos
+
+Encontrados no teste do operador numa conta real (23/12/2026); correção prevista na 0.2.1.
+
+- O `finops-guard` só intercepta `Bash`, `Read`, `Grep` e `Glob`: uma tool de MCP ou de plugin que execute shell passa por fora dele.
+- Com um plano aprovado aberto, o `plan` devolve esse plano mesmo depois de o recurso mudar; o executor aborta e pede outro plano. Contorno: `secforge-finops reject <plan-id>` e `plan` de novo.
+- Um `execute --execute` repetido num plano já executado é recusado, mas não fica na auditoria.
+- A saída do `plan` mostra o ID da conta sem máscara.
+- Custo abaixo de US$ 0,01 aparece como "US$ 0,00" com variação percentual.
+- O "Expira" dos planos sai em ISO com microssegundos, não na data local.
+- O guard também bloqueia gravar um arquivo que só cita comandos de escrita ou o caminho das credenciais.
+
 ### Adicionado
 
 - Especificação 1.0, roadmap, arquitetura, modelo de ameaças e ADRs 0001 a 0007.
@@ -18,3 +34,6 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - F7: remediação pela CLI. Playbooks `ebs_snapshot_and_delete`, `eip_release`, `ec2_stop` e `snapshot_delete` (desligado por padrão) com precondições da SPEC §5.1 sobre o estado lido pela role reader, passos declarativos e session policy restrita aos ARNs do plano; inventário do `waste` salvo para os planos; `plan`, `plans`, `approve` (TTY e ID do recurso digitado), `reject` (também revoga), `execute` (dry-run por padrão; sem aprovação só revalida localmente; aprovado, assume a role executor com `ExternalId`, 900 s e `DryRun=True` em toda chamada; `--execute` roda e o plano é de uso único) e `audit verify|show` (JSONL com hash encadeado). Revalidação antes de agir: `plan_hash`, TTL, aprovador, guard e impressão digital do recurso. MCP: `propose_remediation` e `get_plan_status` só com `remediation.enabled`. `/plano` cria o plano pendente; `finops-guard` pergunta antes de `execute` e `reject` (168 casos). `docs/remediacao.md`, ADR-0016.
 - F8: aprovação pelo Slack. `secforge-finops slack-listen` (Socket Mode, `slack_bolt` 1.31.2 e `slack_sdk` 3.53.0, MIT) atende os botões Aprovar/Recusar só de `approvers.slack_user_ids`, com `plan_hash` no botão, recusa auditada e efêmera e plano expirado recusado; execução logo após a aprovação só com `remediation.execute_on_slack_approval`. `plan --notify` e `run --weekly` (`remediation.plan_on_weekly`) mandam os planos novos com botões e o comando da CLI. Manifest do app em `docs/slack/`. Testes sem rede: o `conftest` bloqueia `socket.connect` e o IMDS do botocore. ADR-0017.
 - README em inglês, chinês e russo (`README.en.md`, `README.zh-CN.md`, `README.ru.md`), com seletor de idioma; roteiro de teste do operador (`docs/checklist-teste.md`).
+
+[Não lançado]: https://github.com/Cosmess/secforge-fionops/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Cosmess/secforge-fionops/releases/tag/v0.2.0

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "secforge-finops"
-version = "0.0.0"
+version = "0.2.0"
 description = "AWS FinOps agent: cost reports, explained anomalies, waste hunting and human-approved remediation."
 readme = "README.md"
 license = "Apache-2.0"

@@ -6,11 +6,11 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 > Atualize esta seção ao final de cada entrega. Um agente novo deve começar por ela.
 
-**Última atualização:** 2026-12-22
+**Última atualização:** 2026-12-23
 
-**Onde paramos:** fundação da documentação (PR #1), F0 a F6b (PRs #2 a #9, Bloco A) e F7 (PR #10) mergeadas. F8 (aprovação pelo Slack) entregue na PR #11: `slack-listen` em Socket Mode, botões com `plan_hash`, allowlist com recusa auditada, `plan --notify` e planos do `run --weekly`. Com isso o escopo do Bloco A (`v0.1.0`) e do Bloco B (`v0.2.0`) está no código.
+**Onde paramos:** F0 a F8 mergeadas (PRs #2 a #11), checklist do operador (#12), README em quatro idiomas (#13) e a `v0.2.0` marcada, a primeira versão com tag (inclui o escopo da `v0.1.0`). O teste do operador rodou numa conta AWS real em 23/12/2026 (registro abaixo); o Slack ficou só nos testes automatizados, por decisão do operador.
 
-**Próximo passo:** o teste do operador, pelo roteiro de [`docs/checklist-teste.md`](checklist-teste.md): modo Claude Code de verdade (`install-claude.sh`, `/custos`, `/desperdicio`, `/plano`, o guard numa sessão real), uma conta AWS real (`doctor`, `waste`, `plan`, `approve`, `execute` em dry-run e depois `--execute` num recurso descartável, de preferência um EIP solto ou um volume de teste) e o app do Slack pelo manifest. Corrigir o que aparecer, depois marcar `v0.1.0` e `v0.2.0` (tag, CHANGELOG com data, versão no `pyproject`). Itens fora da v0.2.0 seguem no ROADMAP.
+**Próximo passo:** a `v0.2.1` com os problemas conhecidos do CHANGELOG, um `fix/...` por item, começando pelos dois de prioridade alta: o `finops-guard` cobrir tools de MCP/plugin que executam shell, e o `plan` substituir um plano aprovado cujo recurso mudou.
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
@@ -36,6 +36,24 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 | F8 — Aprovação pelo Slack | Concluída | #11 |
 
 ## Registro
+
+### Teste do operador numa conta real (2026-12-23)
+
+Conta de teste (****7566, `us-east-1`), usuário IAM temporário com policy mínima, `secforge-finops` instalado por `uv tool install`. Recursos de teste marcados com `secforge-finops-teste=true` e apagados no fim.
+
+| Parte | Resultado |
+|---|---|
+| `init`, `doctor` | ok: 0 falhas, 3 avisos esperados (access key de longa duração, opt-ins do Compute Optimizer e do Cost Optimization Hub) |
+| `report` (mtd e JSON), `anomalies`, `run --daily` | ok; 3 chamadas pagas no `report`, cache nas seguintes |
+| CloudFormation (`CreateExecutor=true`) | `CREATE_COMPLETE`; `doctor` confere a chave de proteção na role executor |
+| `waste` | EIP e volume solto elegíveis; volume com `finops:protected=true` bloqueado |
+| `plan`, `execute` sem aprovação, `approve` sem TTY | dois planos; revalidação só local; `approve` recusado sem terminal |
+| `approve` com ID errado e certo, `execute`, `--execute` | `approval_denied`; DryRun `dry-run-ok` na AWS; volume apagado e snapshot `completed` com `finops:action` |
+| Revalidação do EIP (tag nova depois da aprovação) | abortado: "o recurso mudou desde o plano"; após `reject` e plano novo, EIP liberado |
+| `audit verify` | 13 entradas íntegras |
+| Modo Claude Code (`install-claude.sh`, sessões novas `claude -p`) | MCP conectado; `/custos` e `/desperdicio` corretos; guard negou `delete-volume`, `bash -c terminate-instances` e `approve`, perguntou em `execute` e Cost Explorer; `guard.log` sem segredos. O `finops-analyst` em `-p` parou na permissão das tools do MCP (comportamento do Claude Code, documentado no checklist) |
+
+Achados: listados em "Problemas conhecidos" da 0.2.0 no CHANGELOG.
 
 ### 2026-12-22 — Fundação da documentação
 
