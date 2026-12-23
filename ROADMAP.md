@@ -73,8 +73,8 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F8 — Aprovação pelo Slack
 
-- [ ] Socket Mode com aprovadores em allowlist; recusas auditadas
-- [ ] `run --weekly` gera planos pendentes e os envia com botões
+- [x] Socket Mode com aprovadores em allowlist; recusas auditadas
+- [x] `run --weekly` gera planos pendentes e os envia com botões
 
 ## Depois da v0.2.0 (sem compromisso)
 

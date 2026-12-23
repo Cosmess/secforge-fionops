@@ -1,10 +1,10 @@
 """Slack: mensagem em Block Kit por `chat.postMessage` (SPEC §11, só mensagem na F4).
 
-Os botões de aprovação entram na F8, com o listener em Socket Mode. Aqui basta o
-bot token (`chat:write`). Todo texto passa por `escape`: no mrkdwn do Slack, só
-`&`, `<` e `>` precisam de escape, e são eles que formam menções (`<!channel>`),
-links (`<url|texto>`) e referências a usuário. Um nome de recurso malicioso vira
-texto literal.
+As mensagens de plano com botões ficam em `slack_plans.py`, e o listener em
+Socket Mode em `slack_listener.py` (F8). Aqui basta o bot token (`chat:write`).
+Todo texto passa por `escape`: no mrkdwn do Slack, só `&`, `<` e `>` precisam de
+escape, e são eles que formam menções (`<!channel>`), links (`<url|texto>`) e
+referências a usuário. Um nome de recurso malicioso vira texto literal.
 """
 
 from __future__ import annotations
@@ -123,8 +123,16 @@ class SlackNotifier:
         self._timeout = timeout
         self._transport = transport
 
+    @property
+    def channel(self) -> str:
+        return self._channel
+
     def send(self, digest: Digest) -> None:
-        body = json.dumps(payload(digest, self._channel), ensure_ascii=False).encode("utf-8")
+        self.post(payload(digest, self._channel))
+
+    def post(self, message: dict[str, Any]) -> None:
+        """Envia uma mensagem já montada (Block Kit) por `chat.postMessage`."""
+        body = json.dumps(message, ensure_ascii=False).encode("utf-8")
         response = self._transport(
             API_URL,
             body,

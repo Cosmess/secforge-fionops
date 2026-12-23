@@ -191,3 +191,21 @@ def test_init_only_writes_local_files() -> None:
 def test_doctor_never_reaches_remediation() -> None:
     for path in (PACKAGE / "doctor.py", PACKAGE / "collectors" / "diagnostics.py"):
         assert not any("remediation" in name for name in imported_modules(path)), path
+
+
+def test_slack_sdk_only_in_listener() -> None:
+    """O Bolt e o slack_sdk ficam no listener; o resto do Slack usa `notifiers/http.py`."""
+    offenders = [
+        path.relative_to(PACKAGE).as_posix()
+        for path in PACKAGE.rglob("*.py")
+        if path.relative_to(PACKAGE).as_posix() != "notifiers/slack_listener.py"
+        and imported_roots(path) & {"slack_bolt", "slack_sdk"}
+    ]
+    assert offenders == []
+
+
+def test_slack_decision_never_reaches_executor() -> None:
+    """O clique no Slack só aprova ou recusa; executar vem injetado pelo `slack-listen`."""
+    reachable = _reachable(PACKAGE / "remediation" / "slack_approval.py")
+    assert "secforge_finops.remediation.executor" not in reachable
+    assert not imported_roots(PACKAGE / "remediation" / "slack_approval.py") & AWS_MODULES

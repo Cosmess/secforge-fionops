@@ -20,3 +20,4 @@ Cada decisão relevante fica registrada aqui, no formato do [modelo](0000-modelo
 | [0014](0014-onboarding-local-e-doctor-so-leitura.md) | `init` que só grava arquivos e `doctor` que só lê | Aceito |
 | [0015](0015-modo-claude-code-com-guard-que-so-restringe.md) | Modo Claude Code com um guard que só restringe | Aceito |
 | [0016](0016-remediacao-deterministica-presa-ao-plano.md) | Remediação determinística, presa ao plano e revalidada no executor | Aceito |
+| [0017](0017-aprovacao-pelo-slack-em-socket-mode.md) | Aprovação pelo Slack em Socket Mode, presa ao hash do botão | Aceito |

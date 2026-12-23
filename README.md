@@ -6,7 +6,7 @@ Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família S
 
 [![License: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** em construção. Toda a parte somente leitura da `v0.1.0` está no código (custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code), e a remediação pela CLI (F7) também; a aprovação pelo Slack (F8) fecha a `v0.2.0`. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada funciona até constar lá como concluído.
+> **Status:** em construção. Todo o escopo da `v0.1.0` (somente leitura: custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code) e da `v0.2.0` (remediação pela CLI e aprovação pelo Slack) está no código; falta o teste do operador numa conta real antes de marcar as versões. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada funciona até constar lá como concluído.
 
 ## O que ele vai fazer
 
@@ -166,6 +166,7 @@ secforge-finops audit verify
 - **Plano preso ao recurso:** só de achado acionável do último `waste` (até 24 h), com o estado atual relido pela role reader; tag de proteção e as precondições da SPEC §5.1 impedem o plano.
 - **Aprovação:** só no terminal (TTY), digitando o ID do recurso; presa ao `plan_hash` e com prazo (`approval_ttl_hours`). `reject` recusa ou revoga.
 - **Execução:** antes de assumir a role executor, confere hash, prazo, aprovador e se o recurso mudou; a sessão dura 900 s e só libera as ações do playbook no ARN do plano; cada chamada passa por `DryRun=True`; `--execute` é obrigatório para mudar algo; um plano só roda uma vez.
+- **Slack:** `plan --notify` (e o `run --weekly`) manda cada plano novo com botões Aprovar/Recusar; `secforge-finops slack-listen` (Socket Mode, sem URL pública) atende os cliques só de `approvers.slack_user_ids`, com o hash do plano no botão. Por padrão o Slack só aprova; a execução fica no terminal ([ADR-0017](docs/adr/0017-aprovacao-pelo-slack-em-socket-mode.md); app pelo [manifest](docs/slack/app-manifest.yaml)).
 - **Auditoria:** cada plano, aprovação, recusa e execução numa linha de `~/.secforge-finops/audit/audit.jsonl` com hash encadeado ([ADR-0016](docs/adr/0016-remediacao-deterministica-presa-ao-plano.md)).
 
 ## MCP server para o Claude (já disponível, a partir do código-fonte)

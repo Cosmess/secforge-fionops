@@ -45,8 +45,8 @@ from secforge_finops.config import (
     resolve_config_path,
     state_dir,
 )
-from secforge_finops.models import ExitCode, PlanRecord
-from secforge_finops.notifiers.base import deliver
+from secforge_finops.models import Execution, ExitCode, PlanRecord
+from secforge_finops.notifiers.base import NotifyError, deliver
 from secforge_finops.notifiers.channels import build_channels
 from secforge_finops.notifiers.digest import (
     Digest,
@@ -57,6 +57,8 @@ from secforge_finops.notifiers.digest import (
 )
 from secforge_finops.notifiers.email import SmtpFactory, connect
 from secforge_finops.notifiers.http import Transport, https_post
+from secforge_finops.notifiers.slack import SlackNotifier
+from secforge_finops.notifiers.slack_plans import check_tokens, plan_payload
 from secforge_finops.pipeline import (
     ReportError,
     anomaly_report,
@@ -69,8 +71,9 @@ from secforge_finops.remediation.approvals import approve as approve_plan
 from secforge_finops.remediation.approvals import reject as reject_plan
 from secforge_finops.remediation.describe import describe
 from secforge_finops.remediation.describe import summary as plan_summary
-from secforge_finops.remediation.executor import Executor
-from secforge_finops.remediation.planner import PlannerError, propose
+from secforge_finops.remediation.executor import Executor, Outcome
+from secforge_finops.remediation.planner import PlannerError, Proposal, propose
+from secforge_finops.remediation.slack_approval import ActionHandler, make_handler
 from secforge_finops.remediation.store import PlanStore, PlanStoreError
 from secforge_finops.render import (
     render_anomalies_json,
@@ -142,6 +145,16 @@ def _stdin_is_tty() -> bool:
 
 
 stdin_is_tty: Callable[[], bool] = _stdin_is_tty
+
+
+def _default_slack_runner(bot_token: str, app_token: str, handler: ActionHandler) -> None:
+    from secforge_finops.notifiers.slack_listener import build_app  # noqa: PLC0415 - Bolt só aqui
+    from secforge_finops.notifiers.slack_listener import run as run_listener  # noqa: PLC0415
+
+    run_listener(build_app(bot_token=bot_token, handler=handler), app_token)
+
+
+slack_runner: Callable[[str, str, ActionHandler], None] = _default_slack_runner
 prompt_input: Callable[[str], str] = input
 waiter_delay = 15
 
@@ -498,6 +511,7 @@ def run(
     config = _load(config_path)
     budget = _budget(config)
     cache = CacheStore(state_dir() / "cache.db", clock=clock)
+    sessions: AwsSessions | None = None
     try:
         try:
             sessions = sessions_factory(config)
@@ -544,6 +558,15 @@ def run(
     typer.echo(budget.summary(), err=True)
     _llm_summary(data.llm)
     delivered = not notify or _notify(config, digest)
+    remediation = config.remediation
+    if (
+        kind == "weekly"
+        and data.waste is not None
+        and sessions is not None
+        and remediation.enabled
+        and remediation.plan_on_weekly
+    ):
+        delivered = _weekly_plans(config, sessions, notify=notify) and delivered
 
     if data.costs is None and data.anomalies is None and data.waste is None:
         raise typer.Exit(ExitCode.ERROR)
@@ -739,6 +762,89 @@ def _approver() -> str:
     return f"cli:{user}"
 
 
+def _slack_secret(name: str) -> str:
+    value = environ_factory().get(name, "").strip()
+    if not value:
+        msg = f"variável de ambiente {name} não definida"
+        raise NotifyError(msg)
+    return value
+
+
+def _post_plans(config: FinOpsConfig, records: list[PlanRecord], now: datetime) -> bool:
+    """Manda cada plano ao Slack com botões. Devolve False se algum envio falhou."""
+    slack = config.notifications.slack
+    if not records:
+        return True
+    if not slack.enabled:
+        typer.echo("aviso: notifications.slack desligado; planos não enviados ao Slack", err=True)
+        return False
+    try:
+        notifier = SlackNotifier(
+            token=_slack_secret(slack.bot_token_env),
+            channel=slack.channel,
+            timeout=slack.timeout_seconds,
+            transport=notify_transport,
+        )
+    except NotifyError as exc:
+        typer.echo(f"notificação slack: falhou: {exc}", err=True)
+        return False
+    ok = True
+    for record in records:
+        try:
+            notifier.post(plan_payload(record, now, slack.channel))
+        except NotifyError as exc:
+            typer.echo(f"notificação slack ({record.plan.id}): falhou: {exc}", err=True)
+            ok = False
+        else:
+            typer.echo(f"notificação slack ({record.plan.id}): enviado", err=True)
+    return ok
+
+
+def _new_records(proposals: list[Proposal]) -> list[PlanRecord]:
+    return [p.record for p in proposals if p.record is not None and not p.reused]
+
+
+def _executor_for(config: FinOpsConfig, sessions: AwsSessions, record: PlanRecord) -> Executor:
+    return Executor(
+        config,
+        base_session=sessions.base,
+        reader_session=sessions.reader_session(record.plan.account_id),
+        environ=environ_factory(),
+        store=PlanStore(),
+        audit=AuditLog(),
+        waiter_delay=waiter_delay,
+    )
+
+
+def _weekly_plans(config: FinOpsConfig, sessions: AwsSessions, *, notify: bool) -> bool:
+    """Planos pendentes do `run --weekly` (SPEC §0). Devolve False se algo falhou."""
+    now = clock()
+    try:
+        inventory = load_inventory(
+            now=now, max_age=timedelta(hours=config.remediation.findings_max_age_hours)
+        )
+        proposals = propose(
+            config,
+            inventory=inventory,
+            store=PlanStore(),
+            audit=AuditLog(),
+            state_reader=finding_state_reader(sessions),
+            now=now,
+        )
+    except (InventoryError, PlannerError) as exc:
+        typer.echo(f"planos: {exc}", err=True)
+        return False
+    new = _new_records(proposals)
+    reused = sum(1 for p in proposals if p.reused)
+    blocked = sum(1 for p in proposals if not p.ok)
+    typer.echo(
+        f"planos: {len(new)} novo(s), {reused} já aberto(s), {blocked} sem plano "
+        "(`secforge-finops plans` lista)",
+        err=True,
+    )
+    return not notify or not config.notifications.slack.enabled or _post_plans(config, new, now)
+
+
 @app.command()
 def plan(
     finding: Annotated[
@@ -751,13 +857,19 @@ def plan(
         str,
         typer.Option("--from-findings", help="Inventário de origem; só `latest` (último waste)."),
     ] = "latest",
+    notify: Annotated[
+        bool,
+        typer.Option(
+            "--notify", help="Envia cada plano novo ao Slack com os botões Aprovar/Recusar."
+        ),
+    ] = False,
     config_path: ConfigOption = None,
 ) -> None:
     """Gera planos de remediação pendentes a partir do último `waste`. Não altera nada.
 
     Lê o estado atual de cada recurso com a role reader e recusa o que tiver bloqueio
     de precondição ou tag de proteção. Sai com 1 se nenhum plano saiu e com 4 se só
-    parte saiu.
+    parte saiu ou o envio ao Slack falhou.
     """
     if from_findings != "latest":
         typer.echo("erro: --from-findings só aceita `latest`", err=True)
@@ -797,9 +909,10 @@ def plan(
                 typer.echo(f"- {problem}")
             typer.echo("")
     created = [proposal for proposal in proposals if proposal.ok]
+    delivered = not notify or _post_plans(config, _new_records(proposals), now)
     if not created:
         raise typer.Exit(ExitCode.ERROR)
-    if len(created) < len(proposals):
+    if len(created) < len(proposals) or not delivered:
         raise typer.Exit(ExitCode.PARTIAL)
 
 
@@ -936,20 +1049,10 @@ def execute(
     store = PlanStore()
     record = _load_plan(store, plan_id)
     try:
-        sessions = sessions_factory(config)
-        reader = sessions.reader_session(record.plan.account_id)
+        executor = _executor_for(config, sessions_factory(config), record)
     except AwsSessionError as exc:
         typer.echo(f"erro: {exc}", err=True)
         raise typer.Exit(ExitCode.ERROR) from exc
-    executor = Executor(
-        config,
-        base_session=sessions.base,
-        reader_session=reader,
-        environ=environ_factory(),
-        store=store,
-        audit=AuditLog(),
-        waiter_delay=waiter_delay,
-    )
     outcome = executor.run(record, now=clock(), execute=really)
     execution = outcome.execution
     typer.echo(f"## Plano {plan_id}: {execution.status}\n")
@@ -977,6 +1080,70 @@ def audit_show(
     """Mostra as entradas da auditoria (JSONL)."""
     for entry in AuditLog().entries(plan_id):
         typer.echo(json.dumps(entry, ensure_ascii=False, sort_keys=True))
+
+
+@app.command("slack-listen")
+def slack_listen(config_path: ConfigOption = None) -> None:
+    """Bot do Slack (Socket Mode) para os botões Aprovar/Recusar dos planos.
+
+    Fica rodando até Ctrl+C. Só aprova quem está em approvers.slack_user_ids; a
+    aprovação fica presa ao plan_hash mostrado na mensagem. Executa logo depois só com
+    remediation.execute_on_slack_approval; senão, a execução fica no terminal.
+    """
+    config = _load(config_path)
+    _remediation_ready(config)
+    if not config.approvers.slack_user_ids:
+        typer.echo(
+            "erro: approvers.slack_user_ids está vazio; ninguém poderia aprovar pelo Slack.",
+            err=True,
+        )
+        raise typer.Exit(ExitCode.ERROR)
+    slack = config.notifications.slack
+    try:
+        bot_token = _slack_secret(slack.bot_token_env)
+        app_token = _slack_secret(slack.app_token_env)
+        check_tokens(bot_token, app_token)
+    except NotifyError as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+
+    execute_approved = None
+    if config.remediation.execute_on_slack_approval:
+        try:
+            sessions = sessions_factory(config)
+        except AwsSessionError as exc:
+            typer.echo(f"erro: {exc}", err=True)
+            raise typer.Exit(ExitCode.ERROR) from exc
+
+        def execute_approved(record: PlanRecord) -> tuple[PlanRecord, Execution]:
+            try:
+                outcome: Outcome = _executor_for(config, sessions, record).run(
+                    record, now=clock(), execute=True
+                )
+            except AwsSessionError as exc:
+                failed = Execution(status="abortado", at=clock(), message=str(exc))
+                return record, failed
+            return outcome.record, outcome.execution
+
+    handler = make_handler(
+        config,
+        store=PlanStore(),
+        audit=AuditLog(),
+        clock=clock,
+        execute_approved=execute_approved,
+    )
+    typer.echo(
+        f"slack-listen: ouvindo os botões dos planos ({len(config.approvers.slack_user_ids)} "
+        "aprovador(es)). Ctrl+C para sair.",
+        err=True,
+    )
+    try:
+        slack_runner(bot_token, app_token, handler)
+    except NotifyError as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+    except KeyboardInterrupt:
+        typer.echo("slack-listen: encerrado.", err=True)
 
 
 @app.command("mcp")

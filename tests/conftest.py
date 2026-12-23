@@ -3,6 +3,7 @@ falsas e `botocore.stub.Stubber`, que falha se uma chamada não foi prevista."""
 
 from __future__ import annotations
 
+import socket
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,12 +47,33 @@ def _isolated_aws_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("AWS_CONFIG_FILE", str(tmp_path / "aws-config-inexistente"))
     monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "aws-creds-inexistente"))
     monkeypatch.setenv("SECFORGE_FINOPS_HOME", str(tmp_path / "home"))
+    # Sem isso, a cadeia de credenciais do botocore tenta o IMDS (169.254.169.254).
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
     monkeypatch.delenv("SECFORGE_FINOPS_CONFIG", raising=False)
     monkeypatch.delenv("SECFORGE_FINOPS_FX_RATE", raising=False)
     # Nenhum teste chama a API do LLM (SPEC §15).
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
     monkeypatch.delenv("SECFORGE_FINOPS_LLM_MODEL", raising=False)
+
+
+class NetworkBlockedError(AssertionError):
+    """Um teste tentou abrir conexão de rede."""
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nenhum teste abre conexão de rede (SPEC §15). Socket Unix (local) continua livre."""
+    real_connect = socket.socket.connect
+
+    def guarded(self: socket.socket, address: object) -> None:
+        if self.family == getattr(socket, "AF_UNIX", None):
+            real_connect(self, address)  # type: ignore[arg-type]
+            return
+        msg = f"teste tentou conectar em {address!r}"
+        raise NetworkBlockedError(msg)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded)
 
 
 @pytest.fixture

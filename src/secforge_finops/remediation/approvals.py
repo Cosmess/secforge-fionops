@@ -53,8 +53,17 @@ def approve(
     audit: AuditLog,
     now: datetime,
 ) -> PlanRecord:
-    record = _open_or_fail(record, store, now, allowed=frozenset({PlanStatus.PENDING}))
     plan = record.plan
+    try:
+        record = _open_or_fail(record, store, now, allowed=frozenset({PlanStatus.PENDING}))
+    except ApprovalError as exc:
+        audit.append(
+            "approval_denied",
+            plan_id=plan.id,
+            now=now,
+            data={"approver": approver, "channel": channel, "reason": str(exc)},
+        )
+        raise
     if not approver_allowed(config, approver, channel):
         audit.append(
             "approval_denied",
