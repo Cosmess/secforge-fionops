@@ -52,10 +52,10 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F6 — Skill, onboarding e diagnóstico
 
-- [ ] Skill `finops-aws`
-- [ ] `secforge-finops init` e `secforge-finops doctor`
-- [ ] Templates IAM (JSON, CloudFormation, Terraform, StackSet)
-- [ ] README de instalação (MCP + skill) e docs de agendamento
+- [x] Skill `finops-aws`
+- [x] `secforge-finops init` e `secforge-finops doctor`
+- [x] Templates IAM (JSON, CloudFormation, Terraform, StackSet)
+- [x] README de instalação (MCP + skill) e docs de agendamento
 
 ### F6b — Modo Claude Code
 

@@ -160,8 +160,20 @@ class WasteConfig(_Section):
 class RemediationConfig(_Section):
     enabled: bool = False
     enabled_playbooks: tuple[str, ...] = ("ebs_snapshot_and_delete", "eip_release", "ec2_stop")
-    protected_tag_key: str = Field(default="finops:protected", min_length=1, max_length=128)
+    # Caracteres que a AWS aceita em chave de tag; o prefixo aws: é reservado. A chave vai
+    # para os templates IAM gerados pelo `init`, então nada de aspas nem quebra de linha.
+    protected_tag_key: str = Field(
+        default="finops:protected", pattern=r"^[A-Za-z0-9_.:/=+@ -]{1,128}$"
+    )
     approval_ttl_hours: int = Field(default=24, ge=1, le=168)
+
+    @field_validator("protected_tag_key")
+    @classmethod
+    def _not_reserved(cls, value: str) -> str:
+        if value.lower().startswith("aws:"):
+            msg = "o prefixo aws: é reservado pela AWS"
+            raise ValueError(msg)
+        return value
 
     @field_validator("enabled_playbooks")
     @classmethod
@@ -283,7 +295,7 @@ def load_config(path: Path | None = None) -> FinOpsConfig:
     except FileNotFoundError as exc:
         msg = (
             f"configuração não encontrada em {resolved}. "
-            "Copie config/finops.example.yaml ou rode `secforge-finops init` (F6)."
+            "Rode `secforge-finops init` (ou copie config/finops.example.yaml)."
         )
         raise ConfigError(msg) from exc
     except OSError as exc:

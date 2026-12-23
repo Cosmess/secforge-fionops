@@ -22,7 +22,7 @@ Agente de FinOps para AWS da família SecForge: relatório de custos, anomalias 
 
 ## Estado
 
-Fase atual: F0, F1 (custos), F2 (desperdício), F3 (anomalias e agentes), F4 (notificações e `run`) e F5 (MCP server) entregues; próxima é a F6 (skill, `init` e `doctor`). Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
+Fase atual: F0, F1 (custos), F2 (desperdício), F3 (anomalias e agentes), F4 (notificações e `run`), F5 (MCP server) e F6 (skill, `init` e `doctor`) entregues; próxima é a F6b (modo Claude Code). Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
 
 ## Fluxo de trabalho
 
@@ -69,8 +69,10 @@ uv run secforge-finops waste --min-savings 20             # exige credenciais AW
 uv run secforge-finops anomalies --explain                # AWS real; LLM só com ANTHROPIC_API_KEY
 uv run secforge-finops run --daily                        # AWS real; notifica os canais habilitados
 uv run secforge-finops mcp                                # MCP server (stdio); só leitura
+uv run secforge-finops init --yes --path /tmp/finops.yaml # grava config e templates IAM; não toca a AWS
+uv run secforge-finops doctor                             # diagnóstico só leitura; sai com 1 se houver falha
 ```
 
-Testes nunca chamam a AWS: o `tests/conftest.py` isola o ambiente (sem profile, credenciais nem estado real) e usa `botocore.stub.Stubber`, que falha em qualquer chamada não prevista. Os scanners de inventário são testados com `moto` (`mock_aws`); Compute Optimizer e Cost Optimization Hub, que o moto não cobre, com Stubber. Os agentes usam o LLM falso de `tests/unit/agents/fakes.py`; o provider real é testado com transporte HTTP falso, e o conftest apaga `ANTHROPIC_API_KEY` em todo teste. Os notifiers usam transporte HTTP e SMTP falsos (`tests/unit/notifiers/`); nenhum teste abre conexão de rede, e um nome malicioso da "AWS" nos snapshots confere o escape de cada canal. O MCP server é testado com cliente em memória do SDK e um teste sobe o processo real por stdio (`tests/unit/test_mcp.py`), sem credenciais. Snapshots do relatório ficam em `tests/unit/__snapshots__/`; atualize com `pytest --snapshot-update` só quando a mudança no texto for intencional.
+Testes nunca chamam a AWS: o `tests/conftest.py` isola o ambiente (sem profile, credenciais nem estado real) e usa `botocore.stub.Stubber`, que falha em qualquer chamada não prevista. Os scanners de inventário são testados com `moto` (`mock_aws`); Compute Optimizer e Cost Optimization Hub, que o moto não cobre, com Stubber. Os agentes usam o LLM falso de `tests/unit/agents/fakes.py`; o provider real é testado com transporte HTTP falso, e o conftest apaga `ANTHROPIC_API_KEY` em todo teste. Os notifiers usam transporte HTTP e SMTP falsos (`tests/unit/notifiers/`); nenhum teste abre conexão de rede, e um nome malicioso da "AWS" nos snapshots confere o escape de cada canal. O MCP server é testado com cliente em memória do SDK e um teste sobe o processo real por stdio (`tests/unit/test_mcp.py`), sem credenciais. O `doctor` é testado com Stubber por serviço (`tests/unit/test_doctor.py`); os templates IAM e a skill têm testes de consistência (`tests/unit/test_iam_and_skill.py`). Snapshots do relatório ficam em `tests/unit/__snapshots__/`; atualize com `pytest --snapshot-update` só quando a mudança no texto for intencional.
 
 Sem `uv` global (ver `docs/progress.md`, particularidades do ambiente), use as ferramentas de `.venv/bin/`.

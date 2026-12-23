@@ -55,6 +55,8 @@ flowchart TB
 | `notifiers/` | Console, Slack, Teams, e-mail; falha de um canal não derruba os outros | Sim |
 | `audit/` | Planos, aprovações, recusas e execuções em JSONL com hash encadeado | Sim (disco local) |
 | `mcp_server/` | Tools somente leitura sobre o núcleo | stdio |
+| `onboarding.py` | `init`: config, templates IAM do pacote (`iam/`) e linhas de agendamento | Só disco local |
+| `doctor.py` + `collectors/diagnostics.py` | Checagens locais e sondas de leitura na AWS, cada uma um `Check` acionável | Sim (só leitura) |
 
 ## Fluxo de um relatório diário
 
@@ -71,6 +73,10 @@ flowchart TB
 ## MCP server
 
 `secforge-finops mcp` sobe o `FastMCP` por stdio. As quatro tools de leitura (`mcp_server/server.py`) delegam a `mcp_server/service.py`, que chama `pipeline.py` com um `CallBudget` único da sessão, uma tool por vez, e mascara IDs de conta no resultado (Markdown + JSON). O SDK `mcp` só é importado nesse comando (ADR-0013).
+
+## Onboarding e diagnóstico
+
+`secforge-finops init` valida as respostas com `FinOpsConfig`, grava `finops.yaml` (0600) e copia os templates de `secforge_finops/iam/` para `~/.secforge-finops/iam/`, trocando a chave da tag de proteção. Os comandos de deploy (CloudFormation, StackSet, Terraform) e as linhas de agendamento são só impressos. `secforge-finops doctor` junta as checagens locais (LLM, segredos dos canais) às sondas de `collectors/diagnostics.py`: credencial, regiões, Cost Explorer, monitors, tags de custo, opt-ins, inventário, contas e a política da role executor, com até três chamadas pagas pelo orçamento comum (ADR-0014).
 
 ## Fluxo de `anomalies --explain`
 
@@ -105,7 +111,7 @@ sequenceDiagram
 
 ## Estado local
 
-Tudo em `~/.secforge-finops/`: cache SQLite, planos e aprovações, auditoria JSONL e `guard.log` do modo Claude Code. Nada disso vai para o repositório.
+Tudo em `~/.secforge-finops/`: `finops.yaml` e `iam/` gerados pelo `init`, cache SQLite, planos e aprovações, auditoria JSONL e `guard.log` do modo Claude Code. Nada disso vai para o repositório.
 
 ## Limites conhecidos
 

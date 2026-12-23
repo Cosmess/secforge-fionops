@@ -117,7 +117,7 @@ def test_assume_role_failure_is_actionable() -> None:
     factory.stubber.add_client_error("assume_role", service_error_code="AccessDenied")
     with factory.stubber:
         sessions = AwsSessions(AwsConfig(), session_factory=factory)
-        with pytest.raises(AwsSessionError, match="StackSet"):
+        with pytest.raises(AwsSessionError, match="secforge-finops init"):
             sessions.reader_session(MEMBER)
 
 

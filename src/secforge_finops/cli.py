@@ -14,6 +14,7 @@ Os comandos de cada fase entram aqui à medida que são entregues; ver ROADMAP.m
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -503,6 +504,166 @@ def run(
         raise typer.Exit(ExitCode.PARTIAL)
     if data.alert:
         raise typer.Exit(ExitCode.THRESHOLD_EXCEEDED)
+
+
+@app.command()
+def init(
+    path: Annotated[
+        Path | None,
+        typer.Option(
+            "--path",
+            "-p",
+            help="Onde gravar. Padrão: $SECFORGE_FINOPS_CONFIG ou ~/.secforge-finops/finops.yaml.",
+            dir_okay=False,
+        ),
+    ] = None,
+    profile: Annotated[
+        str | None, typer.Option("--profile", help="Profile AWS (de preferência SSO).")
+    ] = None,
+    regions: Annotated[
+        list[str] | None, typer.Option("--region", help="Região a varrer; repita para várias.")
+    ] = None,
+    accounts: Annotated[
+        str | None,
+        typer.Option(
+            "--accounts", help="current, auto (Organizations) ou IDs separados por vírgula."
+        ),
+    ] = None,
+    currency: Annotated[
+        str | None, typer.Option("--currency", help="Moeda de exibição: USD, BRL, EUR…")
+    ] = None,
+    protected_tag_key: Annotated[
+        str | None, typer.Option("--protected-tag-key", help="Chave da tag de proteção.")
+    ] = None,
+    yes: Annotated[
+        bool, typer.Option("--yes", "-y", help="Sem perguntas: usa as opções e os padrões.")
+    ] = False,
+    force: Annotated[
+        bool, typer.Option("--force", help="Sobrescreve o arquivo existente.")
+    ] = False,
+) -> None:
+    """Assistente de configuração: grava finops.yaml, templates IAM e agendamento.
+
+    Não pede chave nem segredo e não cria nada na AWS: só grava arquivos locais e
+    imprime os comandos para você rodar.
+    """
+    from secforge_finops import onboarding  # noqa: PLC0415
+
+    target = resolve_config_path(path)
+    if target.exists() and not force:
+        typer.echo(f"erro: {target} já existe; use --force para sobrescrever.", err=True)
+        raise typer.Exit(ExitCode.ERROR)
+
+    def ask(question: str, default: str) -> str:
+        return default if yes else str(typer.prompt(question, default=default))
+
+    chosen_regions = regions or ask("Regiões (separadas por vírgula)", "us-east-1").split(",")
+    account_text = accounts or ask("Contas: current, auto ou IDs separados por vírgula", "current")
+    account_value: tuple[str, ...] | str
+    if account_text.strip() in {"", "current"}:
+        account_value = ()
+    elif account_text.strip() == "auto":
+        account_value = "auto"
+    else:
+        account_value = tuple(item.strip() for item in account_text.split(",") if item.strip())
+    answers = onboarding.Answers(
+        profile=profile
+        if profile is not None
+        else (ask("Profile AWS (vazio: padrão)", "") or None),
+        regions=tuple(item.strip() for item in chosen_regions if item.strip()),
+        accounts=account_value,
+        display_currency=(currency or ask("Moeda de exibição", "USD")).upper(),
+        protected_tag_key=protected_tag_key or onboarding.DEFAULT_PROTECTED_KEY,
+    )
+    try:
+        data = onboarding.config_data(answers)
+        onboarding.write_config(target, data, force=force)
+    except (onboarding.OnboardingError, ValueError) as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+
+    iam_dir = target.parent / "iam"
+    onboarding.render_iam(iam_dir, answers.protected_tag_key)
+    executable = shutil.which("secforge-finops") or "secforge-finops"
+    plan = onboarding.schedule(executable, target)
+    out = [
+        f"Configuração gravada em {target}",
+        f"Templates IAM em {iam_dir} (chave de proteção {answers.protected_tag_key!r})",
+        "",
+        "1. Crie a role de leitura (a ferramenta não cria nada; escolha um):",
+    ]
+    for label, command in onboarding.deploy_commands(iam_dir).items():
+        out += [f"   {label}:", *[f"     {line}" for line in command.splitlines()]]
+    out += [
+        "",
+        "2. Confira a instalação: secforge-finops doctor",
+        "3. Primeiro relatório:  secforge-finops report",
+        "",
+        "Agendamento de `run --daily` (escolha um):",
+        f"   cron:    {plan.cron}",
+        "   systemd: ~/.config/systemd/user/secforge-finops.service",
+        *[f"     {line}" for line in plan.systemd_service.splitlines()],
+        "            ~/.config/systemd/user/secforge-finops.timer",
+        *[f"     {line}" for line in plan.systemd_timer.splitlines()],
+        "            systemctl --user enable --now secforge-finops.timer",
+        f"   Windows: {plan.windows}",
+    ]
+    typer.echo("\n".join(out))
+
+
+@app.command()
+def doctor(
+    output_format: Annotated[
+        OutputFormat, typer.Option("--format", help="Formato de saída.")
+    ] = OutputFormat.MD,
+    config_path: ConfigOption = None,
+) -> None:
+    """Diagnóstico: credenciais, regiões, opt-ins, monitors, permissões e canais.
+
+    Só lê. Faz até três chamadas pagas à Cost Explorer (em cache). Sai com 1 se
+    houver falha.
+    """
+    from secforge_finops import doctor as diagnosis  # noqa: PLC0415
+    from secforge_finops.collectors.diagnostics import Check  # noqa: PLC0415
+
+    resolved = resolve_config_path(config_path)
+    try:
+        config = load_config(resolved)
+    except ConfigError as exc:
+        checks = [Check("Configuração", "falha", str(exc), "secforge-finops init")]
+    else:
+        checks = [Check("Configuração", "ok", str(resolved))]
+        checks += diagnosis.local_checks(config, environ_factory())
+        budget = _budget(config)
+        cache = CacheStore(state_dir() / "cache.db", clock=clock)
+        try:
+            sessions = sessions_factory(config)
+        except AwsSessionError as exc:
+            checks.append(Check("Credenciais AWS", "falha", str(exc), "aws configure sso"))
+        else:
+
+            def collector() -> CostExplorerCollector:
+                return CostExplorerCollector(
+                    sessions.cost_explorer(),
+                    cache=cache,
+                    budget=budget,
+                    clock=clock,
+                    scope=sessions.caller_account(),
+                )
+
+            checks += diagnosis.aws_checks(config, sessions, collector, budget, clock=clock)
+        finally:
+            cache.close()
+        typer.echo(budget.summary(), err=True)
+
+    rendered = (
+        diagnosis.render_json(checks)
+        if output_format is OutputFormat.JSON
+        else diagnosis.render(checks)
+    )
+    typer.echo(rendered, nl=False)
+    if any(check.status == "falha" for check in checks):
+        raise typer.Exit(ExitCode.ERROR)
 
 
 @app.command("mcp")

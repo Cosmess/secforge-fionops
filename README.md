@@ -6,7 +6,7 @@ Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família S
 
 [![License: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** em construção. A especificação está pronta a F0 (fundação) e a F1 (relatório de custos) foram entregues; desperdício, anomalias, notificações e MCP ainda não existem. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada abaixo funciona até constar lá como concluído.
+> **Status:** em construção. Toda a parte somente leitura está no código (custos, desperdício, anomalias, notificações, MCP, skill, `init` e `doctor`); falta o modo Claude Code para a `v0.1.0`, e a remediação vem na `v0.2.0`. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada funciona até constar lá como concluído.
 
 ## O que ele vai fazer
 
@@ -41,19 +41,34 @@ Um núcleo determinístico com várias portas. O relatório diário não depende
 - **Sua conta, suas regras.** Nada cria monitors, budgets ou compras de Savings Plans, nem ativa opt-ins.
 - **Custo da própria ferramenta sob controle.** Chamadas pagas da Cost Explorer e do CloudWatch têm limite por execução e cache.
 
+## Instalação e diagnóstico (já disponível, a partir do código-fonte)
+
+```bash
+uv tool install git+https://github.com/Cosmess/secforge-fionops   # ou, no clone: uv tool install .
+secforge-finops init      # assistente: profile, regiões, contas, moeda, tag de proteção
+secforge-finops doctor    # confere credenciais, regiões, opt-ins, monitors, permissões e canais
+secforge-finops report
+```
+
+- **`init`** grava `~/.secforge-finops/finops.yaml` (permissão 0600; recusa sobrescrever sem `--force`) e os templates IAM em `~/.secforge-finops/iam/`, com a chave da tag de proteção escolhida. Depois imprime os comandos para criar a role de leitura (CloudFormation numa conta, StackSet em várias, ou Terraform) e as linhas de agendamento. Não pede chave nem segredo e não cria nada na AWS: você roda os comandos. Sem perguntas: `secforge-finops init --yes --region us-east-1 --region sa-east-1 --currency BRL`.
+- **Credenciais:** de preferência IAM Identity Center (`aws configure sso`) ou assume-role por profile. Access key de longa duração funciona, mas o `doctor` avisa.
+- **Roles:** `secforge-finops-reader` (só leitura, tudo usa) e `secforge-finops-executor` (só na `v0.2.0`, criada com `CreateExecutor=true` e `ExternalId`). O template `member-account-roles.yaml` serve para uma conta e como StackSet; o módulo em `iam/terraform/` lê os mesmos JSON.
+- **`doctor`** só lê. Para cada item mostra `[ok]`, `[aviso]`, `[falha]` ou `[pulado]` e como resolver: Cost Explorer ativo, monitor do Cost Anomaly Detection, opt-in do Compute Optimizer e do Cost Optimization Hub, tags de alocação de custo, as permissões de inventário, a role reader em cada conta de `aws.accounts`, a chave de proteção igual na config e na role executor, e as variáveis dos canais e do LLM. Não ativa opt-in nem cria monitor ([ADR-0014](docs/adr/0014-onboarding-local-e-doctor-so-leitura.md)). Faz até três chamadas pagas à Cost Explorer, em cache. Sai com 1 se houver falha; `--format json` para automação.
+- **Organizations:** rode pela conta de gerenciamento ou por uma com acesso delegado ao Billing para ver todas as contas.
+
 ## Relatório de custos (já disponível, a partir do código-fonte)
 
 ```bash
 git clone https://github.com/Cosmess/secforge-fionops.git && cd secforge-fionops
 uv sync --locked
-mkdir -p ~/.secforge-finops && cp config/finops.example.yaml ~/.secforge-finops/finops.yaml
+uv run secforge-finops init                         # ou copie config/finops.example.yaml
 uv run secforge-finops config validate
 uv run secforge-finops report                       # mês até ontem, por serviço, em Markdown
 uv run secforge-finops report --period last-month --by account
 uv run secforge-finops report --period 7d --by tag:team --format json
 ```
 
-- **Credenciais:** use um profile (de preferência SSO) em `aws.profile`. A identidade precisa das ações `ce:*` de [`config/iam/reader-policy.json`](config/iam/reader-policy.json); em AWS Organizations, rode pela conta de gerenciamento ou por uma conta com acesso delegado ao Billing.
+- **Credenciais:** use um profile (de preferência SSO) em `aws.profile`. A identidade precisa das ações `ce:*` do `reader-policy.json` que o `init` grava em `~/.secforge-finops/iam/` (no repositório: [`src/secforge_finops/iam/`](src/secforge_finops/iam/)); em AWS Organizations, rode pela conta de gerenciamento ou por uma conta com acesso delegado ao Billing.
 - **Custo da própria ferramenta:** cada chamada à Cost Explorer é cobrada pela AWS. Um relatório `mtd` faz 3 chamadas (período atual, anterior e previsão); as seguintes saem do cache (24 h para dias fechados). A contagem aparece no fim de cada execução, na saída de erro, e o limite é `aws.ce_max_calls_per_run`.
 - **Períodos:** só dias fechados (até ontem, UTC). `mtd` compara com os mesmos dias do mês anterior e soma a previsão da AWS para estimar o fechamento.
 - **Moeda:** a AWS fatura em USD. Com `currency.display: BRL` e uma taxa em `currency.manual_rate` (ou `SECFORGE_FINOPS_FX_RATE` com `rate_source: env`), o relatório mostra também o valor convertido.
@@ -83,7 +98,7 @@ Somente leitura: a varredura não altera nada na conta. Cada achado diz se é **
 - **Recomendações da AWS:** dependem de opt-in na conta. Sem ele, a ferramenta avisa e segue; não ativa nada sozinha. Uma recomendação sobre um recurso que um scanner já achou vira um único achado.
 - **Estimativas:** volumes, snapshots, IPs, NAT e load balancers usam preços de referência de `us-east-1` ([ADR-0009](docs/adr/0009-precos-de-referencia-para-desperdicio.md)), que você pode corrigir em `waste.prices`. EC2 ocioso sai sem estimativa. Achados abaixo de `waste.min_savings_usd` (padrão US$ 10) ficam fora da lista, e o relatório diz quantos.
 - **Custo da própria ferramenta:** `GetMetricData` é cobrado por métrica; a contagem aparece no fim e o limite é `aws.cloudwatch_max_metrics_per_run`.
-- **Permissões:** as ações de inventário de [`config/iam/reader-policy.json`](config/iam/reader-policy.json). Com `aws.accounts`, cada conta-membro é lida pela role reader; uma conta inacessível vira aviso, não erro.
+- **Permissões:** as ações de inventário do `reader-policy.json` que o `init` grava em `~/.secforge-finops/iam/` (no repositório: [`src/secforge_finops/iam/`](src/secforge_finops/iam/)). Com `aws.accounts`, cada conta-membro é lida pela role reader; uma conta inacessível vira aviso, não erro.
 - **Códigos de saída:** 0 sem achados, 3 com achados acima do mínimo, 4 varredura parcial (conta inacessível ou scanner que falhou), 1 erro.
 
 ## Anomalias (já disponível, a partir do código-fonte)
@@ -101,7 +116,7 @@ uv run secforge-finops anomalies --explain          # com causa provável e resu
 - **LLM opcional:** sem `ANTHROPIC_API_KEY` (ou a variável de `llm.api_key_env`), o relatório sai completo, só sem as explicações. Modelo padrão `claude-opus-5-5` (`llm.model` ou `SECFORGE_FINOPS_LLM_MODEL`); o fim da execução mostra chamadas e tokens usados, com limite em `llm.max_input_tokens_per_run`.
 - **O que vai para o LLM:** números já formatados, nomes de serviço e tipo de uso, e nome, usuário e recurso dos eventos do CloudTrail. IDs de conta vão mascarados. Nada de credenciais; o modelo não tem tools e não executa nada.
 - **Custo da própria ferramenta:** sem `--explain`, duas ou três chamadas pagas à Cost Explorer (monitors, anomalias e custo diário; mais se alguma resposta vier paginada), em cache. Com `--explain`, mais uma por anomalia da baseline explicada.
-- **Permissões:** `ce:GetAnomalies`, `ce:GetAnomalyMonitors`, `ce:GetCostAndUsage` e `cloudtrail:LookupEvents` de [`config/iam/reader-policy.json`](config/iam/reader-policy.json).
+- **Permissões:** `ce:GetAnomalies`, `ce:GetAnomalyMonitors`, `ce:GetCostAndUsage` e `cloudtrail:LookupEvents` do `reader-policy.json` que o `init` grava em `~/.secforge-finops/iam/` (no repositório: [`src/secforge_finops/iam/`](src/secforge_finops/iam/)).
 - **Códigos de saída:** 0 sem anomalias, 3 com anomalia acima dos mínimos, 4 parcial (Anomaly Detection ou CloudTrail indisponível), 1 erro.
 
 ## Execução agendada e notificações (já disponível, a partir do código-fonte)
@@ -126,7 +141,7 @@ uv run secforge-finops anomalies --notify           # report, waste e anomalies 
 
 - **Segurança:** nomes vindos da AWS são escapados em cada canal (não viram menção, link nem HTML), o envio é só por `https://` sem seguir redirecionamento e as mensagens de erro nunca mostram token, URL de webhook ou senha ([ADR-0012](docs/adr/0012-notificacoes-por-resumo-neutro.md)). Notificações são só informativas: aprovar pelo Slack chega na F8.
 - **Códigos de saída do `run`:** 0 sem alertas, 3 com anomalia ou achado acima dos mínimos, 4 se alguma parte ou canal falhou, 1 se nenhuma parte rodou (por exemplo, sem credenciais AWS; a falha ainda é notificada).
-- **Agendar:** uma linha de cron como `0 9 * * * secforge-finops run --daily` já funciona; o `init` da F6 vai gerar cron, systemd timer e Agendador do Windows.
+- **Agendar:** o `init` imprime as linhas de cron, systemd timer e Agendador do Windows; detalhes (credencial que não expira, segredos no ambiente do agendador, códigos 3 e 4 como sucesso) em [`docs/agendamento.md`](docs/agendamento.md).
 
 ## MCP server para o Claude (já disponível, a partir do código-fonte)
 
@@ -164,14 +179,15 @@ Instalado com `uv tool install`, basta `"command": "secforge-finops", "args": ["
 - **Custo:** os limites de `aws.ce_max_calls_per_run` e `cloudwatch_max_metrics_per_run` valem para a sessão inteira do servidor, com cache. Esgotado o limite, reinicie o servidor.
 - **Dados:** cada resultado traz o Markdown (os mesmos números da CLI) e o JSON, com IDs de conta mascarados. Nomes de recurso e serviço chegam ao modelo do cliente.
 
-## Começo rápido (quando a `v0.1.0` sair)
+### Skill `finops-aws`
+
+Ensina o Claude a usar as tools acima: qual chamar para cada pergunta, como apresentar os números sem refazer contas e as regras dos playbooks.
 
 ```bash
-uv tool install secforge-finops
-secforge-finops init      # assistente: profile, roles, canais, agendamento
-secforge-finops doctor    # confere credenciais, opt-ins, permissões e monitors
-secforge-finops report
+mkdir -p ~/.claude/skills && cp -R skills/finops-aws ~/.claude/skills/
 ```
+
+Ela só usa as tools do MCP server; sem ele configurado, não tem de onde tirar dados. Um teste garante que a skill não cita tool que não existe.
 
 ## Roadmap
 
@@ -187,6 +203,7 @@ Detalhes em [`ROADMAP.md`](ROADMAP.md).
 - [Especificação](docs/SPEC.md) — requisitos, regras de segurança e gotchas da AWS
 - [Arquitetura](docs/architecture.md) e [modelo de ameaças](docs/threat-model.md)
 - [Decisões (ADRs)](docs/adr/README.md)
+- [Agendamento](docs/agendamento.md) — cron, systemd timer e Agendador do Windows
 - [Progresso](docs/progress.md)
 - [Como contribuir](CONTRIBUTING.md) · [Segurança](SECURITY.md) · [Código de conduta](CODE_OF_CONDUCT.md)
 

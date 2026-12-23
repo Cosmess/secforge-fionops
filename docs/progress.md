@@ -8,9 +8,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-22
 
-**Onde paramos:** fundação da documentação (PR #1) e F0 a F4 (PRs #2 a #6) mergeadas. F5 (MCP server) entregue na PR #7: `secforge-finops mcp` (stdio, SDK `mcp` 1.30.0) com `get_cost_summary`, `get_anomalies`, `list_waste` e `get_recommendations`, todas de leitura, orçamento de chamadas pagas por sessão e IDs de conta mascarados.
+**Onde paramos:** fundação da documentação (PR #1) e F0 a F5 (PRs #2 a #7) mergeadas. F6 (skill, onboarding e diagnóstico) entregue na PR #8: `secforge-finops init` (grava `finops.yaml` 0600, templates IAM e linhas de agendamento, sem tocar a AWS), `secforge-finops doctor` (só leitura), templates IAM no pacote (`secforge_finops/iam/`), skill `finops-aws` em `skills/` e `docs/agendamento.md`.
 
-**Próximo passo:** F6 (skill, onboarding e diagnóstico): skill `finops-aws` que só cita as quatro tools existentes, `secforge-finops init` (gera `finops.yaml` e a linha de agendamento), `secforge-finops doctor` (credencial, região, opt-ins, monitors, permissões e chave de proteção), templates IAM (JSON, CloudFormation, Terraform, StackSet) e docs de agendamento (cron, systemd timer, Agendador do Windows).
+**Próximo passo:** F6b (modo Claude Code): agente `finops-analyst` e comandos `/custos`, `/anomalia`, `/desperdicio`, `/plano`; hook `finops-guard` (só stdlib) com suíte de testes, incluindo tentativas de contorno; `install-claude.sh` idempotente que mescla o hook sem apagar um `PreToolUse` existente.
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
@@ -30,7 +30,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 | F3 — Anomalias e agentes | Concluída | #5 |
 | F4 — Notificações | Concluída | #6 |
 | F5 — MCP server | Concluída | #7 |
-| F6 — Skill, onboarding e diagnóstico | Não iniciada | — |
+| F6 — Skill, onboarding e diagnóstico | Concluída | #8 |
 | F6b — Modo Claude Code | Não iniciada | — |
 | F7 — Remediação pela CLI | Não iniciada | — |
 | F8 — Aprovação pelo Slack | Não iniciada | — |
@@ -297,3 +297,55 @@ configuração não encontrada em /nao/existe.yaml. Copie config/finops.example.
 CI da PR #7 ([run 51207433286](https://github.com/Cosmess/secforge-fionops/actions/runs/51207433286)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências (pip-audit, já com o `mcp` e as dependências dele) e Varredura de segredos, todos `pass`.
 
 Não verificado: uso dentro do Claude Code e do Claude Desktop de verdade (o teste por stdio usa o cliente do próprio SDK) e respostas de uma conta AWS real.
+
+### 2026-12-22 — F6: skill, onboarding e diagnóstico
+
+Entregue:
+
+- Templates IAM movidos de `config/iam/` para o pacote (`src/secforge_finops/iam/`, ADR-0014), para virem com `uv tool install`: `reader-policy.json` (com `DoctorExecutorCheck`: `iam:GetRole`, `iam:ListRolePolicies` e `iam:GetRolePolicy` só na role executor), `executor-policy.json` (SPEC §7), trust policies de reader e executor (esta com `ExternalId`), `member-account-roles.yaml` (CloudFormation para uma conta ou StackSet; executor só com `CreateExecutor=true`, `ExternalId` obrigatório por `Rule`) e módulo Terraform que lê os mesmos JSON e troca a chave de proteção por `var.protected_tag_key`.
+- `onboarding.py` + `secforge-finops init`: perguntas (ou `--yes` com `--region`, `--accounts`, `--profile`, `--currency`, `--protected-tag-key`), validação com `FinOpsConfig` antes de gravar, diretório 0700 e arquivo 0600, recusa sobrescrever sem `--force`, templates copiados para `<config>/iam/` com a chave escolhida, comandos de deploy (CloudFormation, StackSet, Terraform) e linhas de cron, systemd service/timer (`SuccessExitStatus=3 4`) e `schtasks`. Nada é executado na AWS.
+- `collectors/diagnostics.py` + `doctor.py` + `secforge-finops doctor [--format json]`: configuração, LLM, segredos dos canais, credencial (aviso para access key de longa duração), regiões (inexistente ou não habilitada), Cost Explorer, monitors, tags de custo, opt-in do Compute Optimizer e do Hub, seis APIs de inventário, role reader nas contas de `aws.accounts` e chave de proteção igual na config e na política inline da executor. Sai com 1 se houver falha; até três chamadas pagas à Cost Explorer.
+- `remediation.protected_tag_key` validada (caracteres de tag, sem prefixo `aws:`).
+- Skill `skills/finops-aws/` (`SKILL.md`, `references/report-format.md`, `references/playbook-rules.md`), só com as quatro tools do MCP server.
+- Mensagens de acesso negado e de assume-role apontam para os arquivos do `init`.
+- Docs: `docs/agendamento.md`, README (instalação, `init`, `doctor`, skill), SPEC §4/§7/§16 com o novo caminho, arquitetura, T17 no modelo de ameaças, ADR-0014. CI: `init --help` e `doctor --help` no smoke.
+
+Critérios de aceite da SPEC §14 / ROADMAP F6:
+
+- `init` sem AWS: `tests/unit/test_onboarding.py` (permissões 0600/0700, recusa sobrescrever, respostas inválidas não chegam ao disco, modo interativo e `--yes`); `test_init_only_writes_local_files` impede import de `aws/`, `collectors/` e `remediation/`.
+- `doctor` explica sem ativar: `tests/unit/test_doctor.py` (23 testes com Stubber por serviço: credencial ausente e de longa duração, região com erro de digitação e não habilitada, Cost Explorer negado, sem monitor, tag sem dados, opt-in ausente, permissões negadas listadas, conta sem role mascarada, chave de proteção divergente, executor ausente, canal sem segredo, CLI sem config e sem credencial).
+- Templates coerentes: `tests/unit/test_iam_and_skill.py` (reader só com `Get/List/Describe/Lookup`, toda sonda do `doctor` coberta pela reader, CloudFormation idêntico aos JSON, Terraform lendo os mesmos arquivos, chave trocada em todos os templates) e skill que só cita tools existentes e nenhum comando de escrita da AWS CLI.
+
+Evidência local (macOS, Python 3.14.7):
+
+```text
+$ .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
+All checks passed!
+107 files already formatted
+$ .venv/bin/mypy
+Success: no issues found in 104 source files
+$ .venv/bin/pytest -q
+367 passed in 28.01s
+$ .venv/bin/bandit -q -c pyproject.toml -r src; echo $?
+0
+$ cfn-lint src/secforge_finops/iam/member-account-roles.yaml; echo $?   # cfn-lint 1.64.0, venv descartável
+0
+$ uv build --wheel && unzip -l dist/*.whl | grep iam/
+secforge_finops/iam/executor-policy.json … terraform/versions.tf   (10 arquivos)
+$ uv tool install .   # diretórios de ferramenta descartáveis
+$ secforge-finops init --yes --region us-east-1; echo $?
+Configuração gravada em …/finops.yaml
+Templates IAM em …/iam (chave de proteção 'finops:protected')
+0
+$ ls -la …   # finops.yaml -rw-------, diretório drwx------
+$ secforge-finops doctor; echo $?   # sem credenciais AWS
+[ok]     Configuração: …/finops.yaml
+[pulado] LLM: ANTHROPIC_API_KEY não definida: tudo funciona, só sem explicações e resumos
+[pulado] Canais: nenhum canal externo habilitado
+[falha]  Credenciais AWS: … Crie-o com `aws configure sso` …
+1 falha(s), 0 aviso(s). Nada foi alterado na conta.
+1
+```
+
+Não verificado: o módulo Terraform (sem `terraform` neste ambiente; só os testes de texto), deploy real do CloudFormation/StackSet, o `doctor` contra uma conta AWS real e a skill carregada no Claude Code de verdade.
+

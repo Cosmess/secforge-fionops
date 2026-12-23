@@ -124,15 +124,16 @@ secforge-finops/
 │   ├── threat-model.md
 │   └── adr/
 ├── config/
-│   ├── finops.example.yaml        # nunca commitar finops.yaml real
-│   └── iam/
-│       ├── reader-policy.json
-│       ├── executor-policy.json
-│       ├── trust-policy.json
-│       ├── member-account-roles.yaml   # CloudFormation StackSet p/ multi-conta
-│       └── terraform/
+│   └── finops.example.yaml        # nunca commitar finops.yaml real
 ├── src/secforge_finops/
 │   ├── __init__.py
+│   ├── iam/                       # templates no pacote; o `init` copia para ~/.secforge-finops/iam/
+│   │   ├── reader-policy.json
+│   │   ├── executor-policy.json
+│   │   ├── reader-trust-policy.json
+│   │   ├── executor-trust-policy.json
+│   │   ├── member-account-roles.yaml   # CloudFormation (conta única ou StackSet multi-conta)
+│   │   └── terraform/
 │   ├── config.py                  # pydantic-settings, carrega YAML + env
 │   ├── models.py                  # CostRecord, Anomaly, Finding, ActionPlan, Approval…
 │   ├── aws/
@@ -204,7 +205,7 @@ secforge-finops/
 ## 5. Regras invioláveis (segurança)
 
 1. **Duas identidades IAM separadas.**
-   - `secforge-finops-reader`: somente leitura (ver `config/iam/reader-policy.json`). É a única usada por collectors, analysis, agents e MCP server.
+   - `secforge-finops-reader`: somente leitura (ver `src/secforge_finops/iam/reader-policy.json`). É a única usada por collectors, analysis, agents e MCP server.
    - `secforge-finops-executor`: assumida **somente** em `remediation/executor.py`, **somente** após aprovação válida, com **session policy** (`AssumeRole` `Policy=`) restringindo a ação e o ARN exatos do plano aprovado. Duração mínima da sessão (900 s).
 2. **O LLM nunca recebe credenciais, nunca chama boto3 e nunca executa nada.** As tools expostas ao LLM são de leitura sobre dados já coletados/cacheados.
 3. **Ações só via allowlist de playbooks.** O LLM devolve um `ActionPlan` (pydantic) com `playbook_id` + `resource_arn` + `params`. `agents/guards.py` rejeita qualquer plano cujo `playbook_id` não exista ou cujo `resource_arn` não esteja no inventário coletado nesta execução. Nada de comando livre, shell ou chamada genérica de API.
@@ -261,7 +262,7 @@ Os scanners de inventário (`collectors/inventory/`) aplicam os mesmos filtros p
 
 ## 7. IAM
 
-`config/iam/reader-policy.json` deve conter (mínimo necessário, ajustar conforme os collectors):
+`src/secforge_finops/iam/reader-policy.json` deve conter (mínimo necessário, ajustar conforme os collectors):
 
 ```json
 {
@@ -287,7 +288,7 @@ Os scanners de inventário (`collectors/inventory/`) aplicam os mesmos filtros p
 }
 ```
 
-`config/iam/executor-policy.json` — só as ações dos playbooks, com proteção por tag e **sem permitir mexer na própria tag de proteção**:
+`src/secforge_finops/iam/executor-policy.json` — só as ações dos playbooks, com proteção por tag e **sem permitir mexer na própria tag de proteção**:
 
 ```json
 {
@@ -318,7 +319,7 @@ A trust policy do executor só permite o principal que roda a ferramenta e exige
 ### 7.1 Multi-conta (AWS Organizations)
 
 - **Custos**: lidos uma vez, da conta de gerenciamento (ou conta com acesso delegado ao Billing), com `GroupBy LINKED_ACCOUNT`.
-- **Inventário e remediação**: são por conta. Em cada conta-membro existem `secforge-finops-reader` e `secforge-finops-executor` com o mesmo nome, criadas pelo StackSet `config/iam/member-account-roles.yaml` (o `init` imprime o comando, não cria).
+- **Inventário e remediação**: são por conta. Em cada conta-membro existem `secforge-finops-reader` e `secforge-finops-executor` com o mesmo nome, criadas pelo StackSet `member-account-roles.yaml` (em `src/secforge_finops/iam/`, copiado pelo `init`) (o `init` imprime o comando, não cria).
 - A partir da identidade base, `aws/session.py` assume `arn:aws:iam::<conta>:role/secforge-finops-reader` em cada conta de `aws.accounts` (ou de `organizations:ListAccounts`, se `accounts: auto`).
 - ExternalId: um por instalação, lido de variável de ambiente; opcionalmente um mapa por conta (`aws.external_ids_env`).
 - Cache chaveado também por conta. Falha de AssumeRole numa conta vira finding informativo ("conta X sem role") e não derruba as outras.
@@ -557,7 +558,7 @@ Trabalhe uma fase por vez; ao fim de cada uma, testes verdes + `ruff`/`mypy` lim
 Implementar `secforge-finops init` (assistente interativo) + `secforge-finops doctor`, e documentar no README:
 
 1. **Credenciais AWS**: preferir **IAM Identity Center (SSO)** ou `assume-role` via profile. Access key de longa duração só como último recurso, com aviso no `doctor`. Nunca pedir chave em texto na CLI; ler do profile/ambiente.
-2. **Criar as roles** `secforge-finops-reader` e `secforge-finops-executor` (templates CloudFormation/Terraform em `config/iam/`, StackSet para multi-conta; o `init` imprime o comando, não cria nada sozinho).
+2. **Criar as roles** `secforge-finops-reader` e `secforge-finops-executor` (templates CloudFormation/Terraform em `src/secforge_finops/iam/`, copiados pelo `init` para `~/.secforge-finops/iam/`; StackSet para multi-conta; o `init` imprime o comando, não cria nada sozinho).
 3. **Pré-requisitos na conta** (o `doctor` checa e explica como ativar, sem ativar):
    - Cost Explorer habilitado (dados levam até 24 h após a primeira ativação);
    - Compute Optimizer e Cost Optimization Hub com opt-in;
