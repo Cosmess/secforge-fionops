@@ -505,5 +505,25 @@ def run(
         raise typer.Exit(ExitCode.THRESHOLD_EXCEEDED)
 
 
+@app.command("mcp")
+def mcp_command(config_path: ConfigOption = None) -> None:
+    """MCP server (stdio) para o Claude Code ou Claude Desktop, só com tools de leitura.
+
+    Não escreve nada na saída padrão além do protocolo; avisos vão para stderr. Os
+    limites de chamadas pagas valem para a sessão inteira do servidor.
+    """
+    from secforge_finops.mcp_server.server import build_server  # noqa: PLC0415 - SDK só aqui
+    from secforge_finops.mcp_server.service import ReadOnlyService  # noqa: PLC0415
+
+    config = _load(config_path)
+    service = ReadOnlyService(
+        config=config, sessions_factory=sessions_factory, llm_factory=llm_factory, clock=clock
+    )
+    try:
+        build_server(service).run("stdio")
+    finally:
+        typer.echo(service.budget.summary(), err=True)
+
+
 def main() -> None:
     app()
