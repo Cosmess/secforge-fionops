@@ -29,3 +29,10 @@ Formato conferido na documentação de hooks do Claude Code (code.claude.com/doc
 ## Consequências
 
 Instalado em `~/.claude`, o guard vale para todos os projetos do Claude Code na máquina: `terraform apply`, `cdk deploy`, `cat .env` ou uma escrita pela AWS CLI ficam bloqueados em qualquer repositório. O instalador avisa, e `--claude-dir` restringe a um diretório. O guard é uma camada a mais, não a fronteira: um script em arquivo que importa `boto3` e altera recursos não é visível para ele. A fronteira continua sendo a IAM: o terminal do Claude Code usa a credencial de quem o abriu, então a sessão deve rodar com o profile da role reader (`AWS_PROFILE`), que não escreve; a executor só vem com plano aprovado.
+
+## Atualização (0.2.1)
+
+O teste do operador mostrou que tools de MCP e de plugin que executam shell (por exemplo, um plugin com uma tool `execute`) ficavam fora do matcher `Bash|Read|Grep|Glob`. O matcher passa a ser `Bash|Read|Grep|Glob|mcp__.*`. Numa tool `mcp__*`, todo campo com cara de comando (`command`, `commands`, `cmd`, `script`, `shell`, `bash`) recebe a mesma análise do Bash; campos de código (`code`, `source`, `program`, `snippet`) em linguagem que não é shell passam pelas regras do texto bruto (credenciais, segredos, SDK com verbo que altera) e pela detecção de chamadas da AWS CLI montadas como lista de argumentos (`['aws', 'ec2', 'delete-volume']`). Um nome de campo que o guard não conhece continua invisível: o guard segue sendo uma camada a mais, não a fronteira.
+
+Gravar um arquivo pelo Bash (heredoc, `echo >`) com texto que cita comandos de escrita ou o caminho das credenciais continua negado de propósito: o guard não distingue com segurança texto gravado de texto executado, e na dúvida nega.
+

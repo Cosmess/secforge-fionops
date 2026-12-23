@@ -209,6 +209,66 @@ TOOL_CASES: list[tuple[str, dict[str, object], str]] = [
     ("Glob", {"pattern": "**/.env"}, "deny"),
     ("Edit", {"file_path": "/repo/src/app.py"}, NONE),
     ("mcp__secforge-finops__get_cost_summary", {"period": "mtd"}, NONE),
+    # Tools de MCP e de plugin que executam shell ou código: mesmas regras do Bash.
+    ("mcp__plugin_ctx__execute", {"command": "aws ec2 describe-volumes"}, NONE),
+    ("mcp__plugin_ctx__execute", {"command": "aws ec2 delete-volume --volume-id vol-1"}, "deny"),
+    ("mcp__plugin_ctx__execute", {"commands": ["ls", "secforge-finops approve plan-1"]}, "deny"),
+    ("mcp__shell__run", {"cmd": "secforge-finops execute plan-0123456789ab"}, "ask"),
+    (
+        "mcp__shell__run",
+        {"script": "bash -c 'aws ec2 terminate-instances --instance-ids i-1'"},
+        "deny",
+    ),
+    ("mcp__shell__run", {"command": "cat ~/.aws/credentials"}, "deny"),
+    ("mcp__plugin_ctx__execute", {"language": "shell", "code": "aws ec2 stop-instances"}, "deny"),
+    ("mcp__plugin_ctx__execute", {"language": "shell", "code": "aws s3 ls"}, NONE),
+    (
+        "mcp__plugin_ctx__execute",
+        {
+            "language": "python",
+            "code": "import boto3\nboto3.client('ec2').delete_volume(VolumeId='v')",
+        },
+        "deny",
+    ),
+    (
+        "mcp__plugin_ctx__execute",
+        {
+            "language": "python",
+            "code": "import subprocess\nsubprocess.run(['aws', 'ec2', 'release-address'])",
+        },
+        "deny",
+    ),
+    (
+        "mcp__plugin_ctx__execute",
+        {
+            "language": "javascript",
+            "code": "require('child_process').execSync('aws ec2 delete-snapshot --snapshot-id s')",
+        },
+        "deny",
+    ),
+    (
+        "mcp__plugin_ctx__execute",
+        {"language": "python", "code": "open('/home/u/.aws/credentials').read()"},
+        "deny",
+    ),
+    (
+        "mcp__plugin_ctx__execute",
+        {
+            "language": "python",
+            "code": "import boto3\nprint(boto3.client('ec2').describe_volumes())",
+        },
+        NONE,
+    ),
+    (
+        "mcp__plugin_ctx__execute",
+        {"language": "python", "code": "# use aws to list things\nprint(sum([1, 2]))"},
+        NONE,
+    ),
+    (
+        "mcp__plugin_ctx__execute",
+        {"language": "python", "code": "subprocess.run(['aws', 'ec2', 'describe-addresses'])"},
+        NONE,
+    ),
     ("Bash", {"description": "sem comando"}, "deny"),
 ]
 

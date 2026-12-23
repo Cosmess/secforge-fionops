@@ -215,6 +215,10 @@ class Verdict:
         if RANK[decision] > RANK[self.decision]:
             self.decision, self.reason = decision, reason
 
+    def merge(self, other: Verdict) -> None:
+        if other.decision is not None:
+            self.add(other.decision, other.reason)
+
 
 def basename(word: str) -> str:
     name = word.rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower()
@@ -620,7 +624,46 @@ def check_tool(tool_name: str, tool_input: dict[str, object], guard: Guard) -> V
         verdict.add(
             DENY, "acesso a arquivo de credenciais (~/.aws/credentials, cache de SSO ou .env)"
         )
+    if tool_name.startswith("mcp__"):
+        check_foreign(tool_input, guard, verdict)
     return verdict
+
+
+# Tools de MCP e de plugin que executam algo: os nomes dos campos variam de
+# servidor para servidor, então o guard olha todo campo com cara de comando ou
+# código. Comando vai para a mesma análise do Bash; código, para as regras do
+# texto bruto e para chamadas da AWS CLI montadas como lista de argumentos.
+SHELL_KEYS = {"command", "commands", "cmd", "shell", "script", "bash"}
+CODE_KEYS = {"code", "source", "program", "snippet"}
+SHELL_LANGUAGES = {"", "bash", "sh", "shell", "zsh"}
+AWS_ARGV = re.compile(
+    r"""["']aws["']\s*,\s*["']([a-z0-9-]+)["']\s*,\s*["']([a-z0-9-]+)["']"""
+    r"""|\baws\s+([a-z0-9-]+)\s+([a-z0-9]+-[a-z0-9-]+|rm|mv|cp|sync|mb|rb)\b"""
+)
+
+
+def _strings(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str)]
+    return []
+
+
+def check_foreign(tool_input: dict[str, object], guard: Guard, verdict: Verdict) -> None:
+    language = str(tool_input.get("language") or tool_input.get("lang") or "").lower()
+    for key, value in tool_input.items():
+        lowered = key.lower()
+        if lowered in SHELL_KEYS or (lowered in CODE_KEYS and language in SHELL_LANGUAGES):
+            for text in _strings(value):
+                verdict.merge(guard.check(text))
+        elif lowered in CODE_KEYS:
+            for text in _strings(value):
+                guard._raw(text, verdict)
+                for match in AWS_ARGV.finditer(text):
+                    service = match.group(1) or match.group(3)
+                    operation = match.group(2) or match.group(4)
+                    guard._aws([service, operation], {}, verdict)
 
 
 # --- estado, log e protocolo -----------------------------------------------
