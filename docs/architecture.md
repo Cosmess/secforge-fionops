@@ -80,7 +80,7 @@ flowchart TB
 
 ## Modo Claude Code
 
-`install-claude.sh` copia `claude/agents/finops-analyst.md`, os comandos de `claude/commands/` (como skills pessoais), a skill `finops-aws` e o hook `claude/hooks/finops-guard` para `~/.claude` (ou outro diretório com `--claude-dir`), mescla o hook em `settings.json` e registra o MCP. O agente só tem as tools de leitura do MCP; o terminal do Claude Code passa pelo `finops-guard`, um script só com stdlib que nunca importa o pacote: ele lê `tool_name`/`tool_input`, normaliza o comando do shell e responde `deny` ou `ask`, ou nada. Ele lê só `~/.secforge-finops/guard.json` (profiles e regiões, gerado por `secforge-finops config guard`) e grava `guard.log` (ADR-0015).
+`install-claude.sh` (também empacotado no wheel e chamado por `secforge-finops install-claude`, que é o único módulo com subprocesso, `claude_mode.py`) copia `claude/agents/finops-analyst.md`, os comandos de `claude/commands/` (como skills pessoais), a skill `finops-aws` e o hook `claude/hooks/finops-guard` para `~/.claude` (ou outro diretório com `--claude-dir`), mescla o hook em `settings.json` e registra o MCP. O agente só tem as tools de leitura do MCP; o terminal do Claude Code passa pelo `finops-guard`, um script só com stdlib que nunca importa o pacote: ele lê `tool_name`/`tool_input`, normaliza o comando do shell e responde `deny` ou `ask`, ou nada. Ele lê só `~/.secforge-finops/guard.json` (profiles e regiões, gerado por `secforge-finops config guard`) e grava `guard.log` (ADR-0015).
 
 ## Fluxo de `anomalies --explain`
 

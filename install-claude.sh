@@ -6,6 +6,7 @@
 # e roda a suíte do guard. Idempotente: rodar de novo não duplica nada.
 #
 # Uso: ./install-claude.sh [--claude-dir DIR] [--no-mcp] [--uninstall]
+#   (instalado pelo PyPI: secforge-finops install-claude, com as mesmas opções)
 #   --claude-dir DIR  padrão ~/.claude (vale para todos os projetos); use
 #                     <projeto>/.claude para limitar o guard a um diretório.
 #   --uninstall       remove os arquivos e o hook instalados (com backup).
@@ -230,7 +231,7 @@ elif command -v secforge-finops >/dev/null 2>&1; then
   say "  registrado (escopo user): secforge-finops mcp"
 else
   say "  pulado: \`secforge-finops\` não está no PATH. Instale com"
-  say "    uv tool install git+https://github.com/Cosmess/secforge-fionops"
+  say "    uv tool install secforge-finops"
   say "  e rode este instalador de novo."
 fi
 

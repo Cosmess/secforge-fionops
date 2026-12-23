@@ -6,7 +6,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Adicionado
 
+- `secforge-finops install-claude [--claude-dir DIR] [--no-mcp] [--uninstall]`: instala o modo Claude Code direto do pacote do PyPI, sem clone. O wheel leva `install-claude.sh`, `claude/` e a skill `finops-aws` em `secforge_finops/_claude/`; o script continua sendo a única implementação do instalador. O workflow de publicação confere que esses arquivos estão no wheel.
 - Publicação no PyPI pelo workflow `release.yml` com Trusted Publishing (OIDC, sem token): build, testes e `twine check`, TestPyPI e PyPI com aprovação manual ([docs/publicacao.md](docs/publicacao.md)). URLs de documentação e changelog nos metadados do pacote.
+
+### Corrigido
+
+- README: links absolutos para o GitHub, para funcionarem na página do PyPI (os relativos, como `docs/...`, quebravam lá); um teste garante que não voltem.
 
 ## [0.2.1] - 2026-12-23
 

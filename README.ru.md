@@ -226,9 +226,8 @@ Claude Code становится оператором расследования
 ```bash
 uv tool install secforge-finops   # MCP нужна команда в PATH
 secforge-finops init && secforge-finops doctor
-git clone https://github.com/Cosmess/secforge-fionops.git && cd secforge-fionops
-./install-claude.sh                              # в ~/.claude: действует для всех проектов
-./install-claude.sh --claude-dir ~/finops/.claude  # или только в одном рабочем каталоге
+secforge-finops install-claude                   # в ~/.claude: действует для всех проектов
+secforge-finops install-claude --claude-dir ~/finops/.claude  # или только в одном рабочем каталоге
 AWS_PROFILE=secforge-finops-reader claude        # откройте Claude Code с ролью чтения
 ```
 
@@ -242,7 +241,7 @@ AWS_PROFILE=secforge-finops-reader claude        # откройте Claude Code 
 - **`finops-guard`** (хук `PreToolUse` для `Bash`, `Read`, `Grep`, `Glob` и инструментов MCP и плагинов (`mcp__*`), к которым применяются те же правила, если они передают команду или код; только стандартная библиотека Python 3.9+): модель решает, что хочет сделать, guard решает, что можно запустить. В AWS CLI пропускаются только чтения (`describe-`, `get-`, `list-`, `lookup-`, `search-`); запись, `assume-role`, чтения, возвращающие секреты, `--cli-input-json` и подобное запрещаются, в том числе спрятанные в `bash -c`, `$(...)`, `xargs`, `env`, абсолютном пути или глобальных опциях перед сервисом. Также запрещаются `boto3` с глаголом записи, `terraform apply`, `cdk deploy`, `pulumi up`, чтение `~/.aws/credentials`, кешей SSO и `.env`, вывод переменных окружения и `secforge-finops approve` / `execute --execute`. Запрашивает подтверждение перед вызовом Cost Explorer через CLI (он платный; у MCP есть кеш) и перед `--profile`/`--region` вне конфигурации. Никогда ничего не одобряет: если возражений нет, молчит, и действуют ваши собственные разрешения ([ADR-0015](docs/adr/0015-modo-claude-code-com-guard-que-so-restringe.md)).
 - **Область действия:** в `~/.claude` guard действует для всех проектов Claude Code на машине (например, блокирует `terraform apply` и `cat .env` в любом репозитории). Чтобы ограничить его, установите с `--claude-dir <diretório>/.claude` и открывайте Claude Code в этом каталоге.
 - **Совместная работа:** если уже есть `PreToolUse` (например, `bb-guard` из agente-bugbounty), установщик добавляет собственную группу и не трогает чужую; при наличии обоих действует более строгое решение.
-- **Установщик:** идемпотентен; делает резервную копию `.bak-<data>` только того, что меняется, никогда не перезаписывает невалидный `settings.json`, регистрирует MCP, только если его нет, записывает `~/.secforge-finops/guard.json` (разрешённые profiles и регионы) и в конце запускает набор тестов guard. `./install-claude.sh --uninstall` отменяет установку.
+- **Установщик:** идемпотентен; делает резервную копию `.bak-<data>` только того, что меняется, никогда не перезаписывает невалидный `settings.json`, регистрирует MCP, только если его нет, записывает `~/.secforge-finops/guard.json` (разрешённые profiles и регионы) и в конце запускает набор тестов guard. `secforge-finops install-claude --uninstall` отменяет установку.
 - **Журнал:** каждое `deny` и `ask` записывается в `~/.secforge-finops/guard.log`, без секретов.
 - **Ограничение:** guard — лишь дополнительный уровень защиты. Скрипт в файле, который изменяет ресурсы через SDK, для него невидим; настоящая защита — открывать Claude Code с ролью чтения.
 

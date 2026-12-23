@@ -55,10 +55,10 @@ Regras para o teste:
 
 ## 3. Modo Claude Code
 
-- [ ] Instale (no clone):
+- [ ] Instale:
 
   ```bash
-  ./install-claude.sh
+  secforge-finops install-claude   # ou, no clone: ./install-claude.sh
   ```
 
   Esperado: copia agente, comandos, skill e hook para `~/.claude`, mescla o hook em `settings.json` (mantendo o `bb-guard` e outros), grava `~/.secforge-finops/guard.json`, registra o MCP `secforge-finops` e termina com `finops-guard: N/N casos ok`. Rodar de novo: tudo "sem mudança".
@@ -149,7 +149,7 @@ Fluxo:
 
 - [ ] Libere o que sobrou: EIPs de teste (`aws ec2 release-address --allocation-id …`), o volume protegido (tire a tag e apague pelo console) e o snapshot criado pelo playbook.
 - [ ] Se não for usar remediação agora: `remediation.enabled: false` e a stack de volta com `CreateExecutor=false`.
-- [ ] Opcional: `./install-claude.sh --uninstall` para remover o modo Claude Code.
+- [ ] Opcional: `secforge-finops install-claude --uninstall` para remover o modo Claude Code.
 
 ## 7. O que mandar de volta
 
