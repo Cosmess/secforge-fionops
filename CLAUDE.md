@@ -22,7 +22,7 @@ Agente de FinOps para AWS da família SecForge: relatório de custos, anomalias 
 
 ## Estado
 
-Fase atual: F0 a F8 entregues e `v0.2.0` marcada (inclui o escopo da `v0.1.0`), após o teste do operador numa conta real. Próximo: `v0.2.1` com os problemas conhecidos do CHANGELOG. Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
+Fase atual: F0 a F8 entregues, `v0.2.0` e `v0.2.1` marcadas (a 0.2.1 corrige os achados do teste do operador numa conta real). Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
 
 ## Fluxo de trabalho
 

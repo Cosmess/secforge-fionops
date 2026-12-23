@@ -4,6 +4,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+## [0.2.1] - 2026-12-23
+
+Corrige os problemas conhecidos da 0.2.0, encontrados no teste do operador.
+
 ### Corrigido
 
 - Formatação: valor diferente de zero abaixo de 1 centavo aparece como `< US$ 0,01` (antes `US$ 0,00` ao lado de uma variação percentual); prazos de plano e de aprovação aparecem como `24/12/2026 16:07 UTC` na CLI, no Markdown e no Slack (o JSON e o MCP seguem em ISO 8601).
@@ -12,6 +16,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Auditoria: teste garante que um `execute --execute` repetido num plano já executado fica registrado como `execution_abortado` (o achado do teste do operador não se reproduziu: o código já gravava o evento).
 - `plan`: com um plano aberto (inclusive aprovado) cujo recurso mudou, o plano antigo vira `substituído` (status novo, evento `plan_superseded` na auditoria) e sai um plano novo; antes, o `plan` devolvia o plano antigo e o executor abortava sem saída. O MCP devolve `superseded` em `propose_remediation`.
 - `finops-guard`: passa a interceptar também as tools de MCP e de plugin (`mcp__*`). Campos de comando recebem a análise do Bash; campos de código, as regras de credencial, segredo e SDK e a detecção de chamadas da AWS CLI em lista de argumentos. O instalador atualiza o matcher de quem já tinha instalado.
+
+### Documentado
+
+- `finops-guard`: gravar pelo Bash um arquivo que só cita comandos de escrita ou o caminho das credenciais continua negado de propósito (o guard não distingue com segurança texto gravado de texto executado); registrado no ADR-0015.
 
 ## [0.2.0] - 2026-12-23
 
@@ -44,5 +52,6 @@ Encontrados no teste do operador numa conta real (23/12/2026); correção previs
 - F8: aprovação pelo Slack. `secforge-finops slack-listen` (Socket Mode, `slack_bolt` 1.31.2 e `slack_sdk` 3.53.0, MIT) atende os botões Aprovar/Recusar só de `approvers.slack_user_ids`, com `plan_hash` no botão, recusa auditada e efêmera e plano expirado recusado; execução logo após a aprovação só com `remediation.execute_on_slack_approval`. `plan --notify` e `run --weekly` (`remediation.plan_on_weekly`) mandam os planos novos com botões e o comando da CLI. Manifest do app em `docs/slack/`. Testes sem rede: o `conftest` bloqueia `socket.connect` e o IMDS do botocore. ADR-0017.
 - README em inglês, chinês e russo (`README.en.md`, `README.zh-CN.md`, `README.ru.md`), com seletor de idioma; roteiro de teste do operador (`docs/checklist-teste.md`).
 
-[Não lançado]: https://github.com/Cosmess/secforge-fionops/compare/v0.2.0...HEAD
+[Não lançado]: https://github.com/Cosmess/secforge-fionops/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Cosmess/secforge-fionops/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Cosmess/secforge-fionops/releases/tag/v0.2.0
