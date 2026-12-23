@@ -12,7 +12,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **PyPI:** `secforge-finops` 0.2.1 publicado em 23/12/2026 pelo `release.yml` (Trusted Publishing; TestPyPI e PyPI com os mesmos SHA-256 dos artefatos do workflow; aprovação manual do ambiente `pypi` pelo operador). `uv tool install secforge-finops` e `uvx secforge-finops@0.2.1 version` conferidos numa venv limpa.
 
-**Próximo passo:** nenhum compromisso aberto. Candidatos: links absolutos no README (os relativos quebram na página do PyPI), empacotar o modo Claude Code no wheel e calibrar os scanners com uso real. Particularidade aprendida: não encadear `gh pr merge` depois de `gh pr checks --watch` sem conferir o resultado (a PR #17 entrou com um job vermelho, intermitente).
+**0.3.0:** `secforge-finops install-claude` (modo Claude Code direto do pacote, sem clone) e README com links absolutos para a página do PyPI (PR #23).
+
+**Próximo passo:** nenhum compromisso aberto. Candidato: calibrar os scanners com uso real. Particularidade aprendida: não encadear `gh pr merge` depois de `gh pr checks --watch` sem conferir o resultado (a PR #17 entrou com um job vermelho, intermitente).
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.

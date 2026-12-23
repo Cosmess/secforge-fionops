@@ -8,7 +8,7 @@ A FinOps agent for AWS, open source (Apache-2.0) and local-first, from the SecFo
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![PyPI](https://img.shields.io/pypi/v/secforge-finops.svg)](https://pypi.org/project/secforge-finops/)
 
-> **Status:** `v0.2.1`: read-only features (costs, waste, anomalies, notifications, MCP, skill, `init`, `doctor` and Claude Code mode) plus CLI remediation with Slack approval. Tested on a real AWS account with the [operator checklist](docs/checklist-teste.md), with its findings fixed in this release; Slack approval is covered by automated tests only. Changes are in the [CHANGELOG](CHANGELOG.md); the state with evidence lives in [`docs/progress.md`](docs/progress.md).
+> **Status:** `v0.3.0`: read-only features (costs, waste, anomalies, notifications, MCP, skill, `init`, `doctor` and Claude Code mode) plus CLI remediation with Slack approval. Tested on a real AWS account with the [operator checklist](docs/checklist-teste.md), with its findings fixed in this release; Slack approval is covered by automated tests only. Changes are in the [CHANGELOG](CHANGELOG.md); the state with evidence lives in [`docs/progress.md`](docs/progress.md).
 
 ## What it does
 
