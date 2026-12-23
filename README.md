@@ -8,7 +8,7 @@ Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família S
 
 [![License: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** pré-lançamento. Todo o escopo da `v0.1.0` (somente leitura: custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code) e da `v0.2.0` (remediação pela CLI e aprovação pelo Slack) está no código; falta o teste do operador numa conta real ([roteiro](docs/checklist-teste.md)) antes de marcar as versões. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md).
+> **Status:** `v0.2.0`, a primeira versão marcada: leitura (custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code) e remediação pela CLI com aprovação pelo Slack. Testada numa conta AWS real pelo [roteiro do operador](docs/checklist-teste.md); a aprovação pelo Slack tem só testes automatizados. Problemas conhecidos no [CHANGELOG](CHANGELOG.md); o estado com evidências fica em [`docs/progress.md`](docs/progress.md).
 
 ## O que ele faz
 

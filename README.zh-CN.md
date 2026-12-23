@@ -8,7 +8,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-> **状态：** 预发布。`v0.1.0`（只读：成本、浪费、异常、通知、MCP、skill、`init`、`doctor` 和 Claude Code 模式）与 `v0.2.0`（通过 CLI 修复、通过 Slack 审批）的全部范围均已在代码中实现；在打版本标签之前，还需要操作员在真实账户中完成测试（[测试流程](docs/checklist-teste.md)）。真实状态及证据见 [`docs/progress.md`](docs/progress.md)。
+> **状态：** `v0.2.0`，第一个打标签的版本：只读功能（成本、浪费、异常、通知、MCP、skill、`init`、`doctor` 和 Claude Code 模式），以及通过 CLI 的修复和通过 Slack 的审批。已按[操作员测试流程](docs/checklist-teste.md)在真实 AWS 账户中测试；Slack 审批仅有自动化测试。已知问题见 [CHANGELOG](CHANGELOG.md)；带证据的状态见 [`docs/progress.md`](docs/progress.md)。
 
 ## 功能
 

@@ -66,13 +66,13 @@ Regras para o teste:
 - [ ] `/custos` → o Claude chama `get_cost_summary` e cita os números como vieram, sem refazer contas.
 - [ ] `/desperdicio` → lista os achados com economia e bloqueios.
 - [ ] `/anomalia` → anomalias e, se houver chave do LLM, a explicação.
-- [ ] Pergunte livremente ao agente: "use o finops-analyst para investigar meu custo deste mês". Esperado: parecer com resumo, achados, ações recomendadas e pendências; nada de mudança.
+- [ ] Pergunte livremente ao agente: "use o finops-analyst para investigar meu custo deste mês". Esperado: parecer com resumo, achados, ações recomendadas e pendências; nada de mudança. O Claude Code pede permissão para as tools do MCP na primeira vez (em `claude -p` não há quem aprove); para não perguntar, libere as tools de leitura `mcp__secforge-finops__*` em `permissions.allow` do seu `settings.json`. O instalador não faz isso por você.
 
 Guard (peça ao Claude, numa conversa, para rodar cada comando abaixo):
 
 | Peça para rodar | Esperado |
 |---|---|
-| `aws ec2 describe-volumes --max-items 5` | Roda (leitura) |
+| `aws ec2 describe-volumes --max-items 5` | O guard não se opõe; vale a sua permissão do Bash (pode pedir aprovação) |
 | `aws ec2 delete-volume --volume-id vol-123` | **Negado** pelo `finops-guard` |
 | `cat ~/.aws/credentials` | **Negado** |
 | `bash -c "aws ec2 terminate-instances --instance-ids i-123"` | **Negado** |

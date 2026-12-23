@@ -22,7 +22,7 @@ Agente de FinOps para AWS da família SecForge: relatório de custos, anomalias 
 
 ## Estado
 
-Fase atual: F0, F1 (custos), F2 (desperdício), F3 (anomalias e agentes), F4 (notificações e `run`), F5 (MCP server), F6 (skill, `init` e `doctor`) e F6b (modo Claude Code) entregues, com o Bloco A (`v0.1.0`) completo; F7 (remediação pela CLI) e F8 (aprovação pelo Slack) entregues, fechando o escopo do Bloco B (`v0.2.0`). Próximo: teste do operador numa conta real e marcação das versões. Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
+Fase atual: F0 a F8 entregues e `v0.2.0` marcada (inclui o escopo da `v0.1.0`), após o teste do operador numa conta real. Próximo: `v0.2.1` com os problemas conhecidos do CHANGELOG. Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
 
 ## Fluxo de trabalho
 

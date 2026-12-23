@@ -8,7 +8,7 @@ A FinOps agent for AWS, open source (Apache-2.0) and local-first, from the SecFo
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** pre-release. The whole scope of `v0.1.0` (read-only: costs, waste, anomalies, notifications, MCP, skill, `init`, `doctor` and Claude Code mode) and of `v0.2.0` (remediation via the CLI and approval via Slack) is in the code; what remains is the operator test on a real account ([checklist](docs/checklist-teste.md)) before tagging the releases. The actual state, with evidence, lives in [`docs/progress.md`](docs/progress.md).
+> **Status:** `v0.2.0`, the first tagged release: read-only features (costs, waste, anomalies, notifications, MCP, skill, `init`, `doctor` and Claude Code mode) plus CLI remediation with Slack approval. Tested on a real AWS account with the [operator checklist](docs/checklist-teste.md); Slack approval is covered by automated tests only. Known issues are in the [CHANGELOG](CHANGELOG.md); the state with evidence lives in [`docs/progress.md`](docs/progress.md).
 
 ## What it does
 
