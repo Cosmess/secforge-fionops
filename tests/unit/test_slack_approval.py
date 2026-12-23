@@ -179,6 +179,10 @@ class TestMessage:
         raw = json.dumps(message, ensure_ascii=False)
         assert "<!channel>" not in raw
         assert "&lt;!channel&gt;" in raw
+        # O ID da conta sai mascarado no Slack, como nos relatórios (SPEC §10).
+        account = record.plan.account_id
+        assert account not in raw
+        assert "****" + account[-4:] in raw
         (actions,) = [b for b in message["blocks"] if b["type"] == "actions"]
         approve, reject = actions["elements"]
         assert approve["action_id"] == ACTION_APPROVE

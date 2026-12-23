@@ -336,6 +336,9 @@ class TestExecutor:
         # Uso único: rodar de novo não faz nada.
         again = executor(env).run(outcome.record, now=env.now, execute=True)
         assert again.execution.status == "abortado"
+        assert "executado, não aprovado" in again.execution.message
+        assert events(env)[-1] == "execution_abortado"  # a tentativa também fica na auditoria
+        assert env.audit.verify().ok
 
     def test_eip_and_ec2_playbooks(self, env: Env) -> None:
         allocation = env.address()
