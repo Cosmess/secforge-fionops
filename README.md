@@ -6,7 +6,7 @@ Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família S
 
 [![License: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** em construção. Toda a parte somente leitura está no código (custos, desperdício, anomalias, notificações, MCP, skill, `init` e `doctor`); falta o modo Claude Code para a `v0.1.0`, e a remediação vem na `v0.2.0`. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada funciona até constar lá como concluído.
+> **Status:** em construção. Toda a parte somente leitura da `v0.1.0` está no código (custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code); a remediação vem na `v0.2.0`. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada funciona até constar lá como concluído.
 
 ## O que ele vai fazer
 
@@ -188,6 +188,33 @@ mkdir -p ~/.claude/skills && cp -R skills/finops-aws ~/.claude/skills/
 ```
 
 Ela só usa as tools do MCP server; sem ele configurado, não tem de onde tirar dados. Um teste garante que a skill não cita tool que não existe.
+
+## Modo Claude Code (já disponível, a partir do código-fonte)
+
+O Claude Code vira o operador da investigação: agente `finops-analyst`, comandos `/custos`, `/anomalia`, `/desperdicio` e `/plano`, a skill `finops-aws`, o MCP server e o hook `finops-guard`.
+
+```bash
+uv tool install git+https://github.com/Cosmess/secforge-fionops   # o MCP precisa do comando no PATH
+secforge-finops init && secforge-finops doctor
+git clone https://github.com/Cosmess/secforge-fionops.git && cd secforge-fionops
+./install-claude.sh                              # em ~/.claude: vale para todos os projetos
+./install-claude.sh --claude-dir ~/finops/.claude  # ou só num diretório de trabalho
+AWS_PROFILE=secforge-finops-reader claude        # abra o Claude Code com a role de leitura
+```
+
+| Comando | O que faz |
+|---|---|
+| `/custos [mtd\|last-month\|7d] [agrupamento]` | Resumo de custos com variação e previsão |
+| `/anomalia [id] [dias]` | Contribuintes, eventos do CloudTrail e causa provável |
+| `/desperdicio [mínimo-usd]` | Desperdício priorizado por economia |
+| `/plano <id-do-achado>` | Prepara a remediação para você decidir; os planos com aprovação chegam na `v0.2.0` |
+
+- **`finops-guard`** (hook `PreToolUse` em `Bash`, `Read`, `Grep` e `Glob`; só biblioteca padrão do Python 3.9+): o modelo decide o que quer fazer, o guard decide o que pode rodar. Na AWS CLI passam só leituras (`describe-`, `get-`, `list-`, `lookup-`, `search-`); escrita, `assume-role`, leituras que devolvem segredo, `--cli-input-json` e afins são negados, inclusive escondidos em `bash -c`, `$(...)`, `xargs`, `env`, caminho absoluto ou opções globais antes do serviço. Também nega `boto3` com verbo de escrita, `terraform apply`, `cdk deploy`, `pulumi up`, leitura de `~/.aws/credentials`, caches de SSO e `.env`, listagem do ambiente e `secforge-finops approve` / `execute --execute`. Pergunta antes de Cost Explorer pela CLI (é pago; o MCP tem cache) e de `--profile`/`--region` fora da configuração. Nunca aprova nada: sem objeção, fica em silêncio e valem as suas permissões ([ADR-0015](docs/adr/0015-modo-claude-code-com-guard-que-so-restringe.md)).
+- **Escopo:** em `~/.claude`, o guard vale para todos os projetos do Claude Code na máquina (por exemplo, bloqueia `terraform apply` e `cat .env` em qualquer repositório). Para limitar, instale com `--claude-dir <diretório>/.claude` e abra o Claude Code nesse diretório.
+- **Convivência:** se já existir um `PreToolUse` (como o `bb-guard` do agente-bugbounty), o instalador acrescenta um grupo próprio e não mexe no outro; com os dois, vale a decisão mais restritiva.
+- **Instalador:** idempotente; faz backup `.bak-<data>` só do que muda, nunca sobrescreve um `settings.json` inválido, registra o MCP só se faltar, grava `~/.secforge-finops/guard.json` (profiles e regiões permitidos) e roda a suíte do guard no fim. `./install-claude.sh --uninstall` desfaz.
+- **Registro:** cada `deny` e `ask` vai para `~/.secforge-finops/guard.log`, sem segredos.
+- **Limite:** o guard é uma camada a mais. Um script em arquivo que altera recursos com o SDK não é visível para ele; a proteção de verdade é abrir o Claude Code com a role de leitura.
 
 ## Roadmap
 

@@ -1,0 +1,6 @@
+SecForge FinOps
+Copyright 2026 Cosme Sousa e colaboradores
+
+Este produto é distribuído sob a Licença Apache, versão 2.0 (arquivo LICENSE).
+Quem reaproveitar partes dele, como o hook claude/hooks/finops-guard, deve
+manter este aviso e o arquivo LICENSE.

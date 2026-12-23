@@ -13,6 +13,7 @@ Os comandos de cada fase entram aqui à medida que são entregues; ver ROADMAP.m
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -30,7 +31,7 @@ from secforge_finops.agents.llm import LLMProvider, provider_from_config
 from secforge_finops.analysis.periods import PeriodError
 from secforge_finops.analysis.run import PartFailure, RunKind, RunReport
 from secforge_finops.aws.budget import BudgetExceededError, CallBudget, PaidApi
-from secforge_finops.aws.session import AwsSessionError, AwsSessions
+from secforge_finops.aws.session import BILLING_REGION, AwsSessionError, AwsSessions
 from secforge_finops.cache.store import CacheStore
 from secforge_finops.collectors.cost_explorer import CostExplorerCollector, CostExplorerError
 from secforge_finops.config import (
@@ -176,6 +177,29 @@ def config_validate(
     typer.echo(f"  regiões: {', '.join(config.aws.regions)}")
     typer.echo(f"  contas: {accounts_text}")
     typer.echo(f"  remediação: {'ligada' if config.remediation.enabled else 'desligada'}")
+
+
+@config_app.command("guard")
+def config_guard(
+    path: Annotated[
+        Path | None,
+        typer.Option("--path", "-p", help="Arquivo de configuração.", dir_okay=False),
+    ] = None,
+) -> None:
+    """Imprime o guard.json do finops-guard: profiles e regiões da configuração.
+
+    O hook do modo Claude Code não importa o pacote; o instalador grava esta saída
+    em ~/.secforge-finops/guard.json. Comando `aws` fora disso vira pergunta.
+    """
+    resolved = resolve_config_path(path)
+    try:
+        config = load_config(resolved)
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+    regions = sorted({*config.aws.regions, BILLING_REGION})
+    profiles = [config.aws.profile] if config.aws.profile else []
+    typer.echo(json.dumps({"profiles": profiles, "regions": regions}, indent=2))
 
 
 def _budget(config: FinOpsConfig) -> CallBudget:

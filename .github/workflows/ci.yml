@@ -32,15 +32,21 @@ jobs:
       - name: Instalar dependências (lockfile)
         run: uv sync --locked
       - name: Lint
-        run: uv run ruff check src tests
+        run: uv run ruff check src tests claude
       - name: Formatação
-        run: uv run ruff format --check src tests
+        run: uv run ruff format --check src tests claude
       - name: Tipos
-        run: uv run mypy
+        run: |
+          uv run mypy
+          uv run mypy --strict claude/hooks/finops-guard-test
       - name: Testes (sem AWS nem LLM reais)
         run: uv run pytest
       - name: Análise estática de segurança (bandit)
         run: uv run bandit -q -c pyproject.toml -r src
+      - name: Suíte do finops-guard (modo Claude Code)
+        run: python3 claude/hooks/finops-guard-test claude/hooks/finops-guard
+      - name: Shellcheck do instalador
+        run: shellcheck install-claude.sh
       - name: Smoke test da CLI
         run: |
           uv run secforge-finops --help

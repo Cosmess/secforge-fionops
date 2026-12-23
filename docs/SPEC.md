@@ -466,18 +466,18 @@ Mesmo núcleo, empacotado para o Claude Code ser o operador da investigação. I
 | Item | Papel |
 |---|---|
 | `claude/agents/finops-analyst.md` | Persona em PT-BR com as regras da §5: só lê pelo MCP `secforge-finops`, nunca faz conta no texto, nunca executa mudança; para remediar, usa `propose_remediation` e mostra ao operador o comando `secforge-finops approve <plan-id>`. Ao terminar, entrega um parecer (achados, economia estimada, planos pendentes) e espera a decisão do operador. |
-| `claude/commands/custos.md` | `/custos [periodo]` — resumo de custos com MoM e previsão. |
+| `claude/commands/custos.md` | `/custos [periodo]` — resumo de custos com MoM e previsão. Os comandos são instalados como skills pessoais (`~/.claude/skills/<nome>/SKILL.md`), o formato que a documentação do Claude Code recomenda (ADR-0015). |
 | `claude/commands/anomalia.md` | `/anomalia [id]` — investiga uma anomalia: contribuintes → CloudTrail → causa provável. |
 | `claude/commands/desperdicio.md` | `/desperdicio [min-usd]` — lista desperdício priorizado por economia. |
 | `claude/commands/plano.md` | `/plano <finding-id>` — gera `ActionPlan` pendente e mostra o comando de aprovação. Nunca aprova. |
 | `skills/finops-aws/` | A skill da §13, reaproveitada. |
 | MCP `secforge-finops` | Registrado com `claude mcp add` pelo instalador (stdio). |
-| `claude/hooks/finops-guard` | Hook `PreToolUse` em `Bash` (ver abaixo). |
+| `claude/hooks/finops-guard` | Hook `PreToolUse` em `Bash` (e em `Read`, `Grep` e `Glob`, para arquivos de credencial; ver abaixo). |
 
 **`finops-guard`** — o equivalente do `bb-guard`: o modelo decide o que quer fazer, o guard decide o que pode rodar.
 
 - Script único em Python **só com stdlib**, sem importar `secforge_finops`, para poder ser copiado e reaproveitado por outros projetos (inclusive o agente-bugbounty) sem instalar o pacote.
-- Lê o JSON do hook no stdin e responde no formato de decisão do `PreToolUse` do Claude Code (`permissionDecision`: `allow` | `deny` | `ask`, com motivo). Conferir o formato atual na documentação de hooks antes de implementar.
+- Lê o JSON do hook no stdin e responde no formato de decisão do `PreToolUse` do Claude Code (`hookSpecificOutput.permissionDecision` com `permissionDecisionReason`). Responde só `deny` ou `ask`; sem objeção, não responde nada e o fluxo normal de permissões segue (nunca `allow`, para não aprovar o que outro guard ou o Claude Code perguntaria; ADR-0015).
 - **Nega:**
   - `aws` CLI com operação que não seja de leitura. Regra por **allowlist**: só passam subcomandos que começam com `describe-`, `get-`, `list-`, `lookup-`, `search-` (e `sts get-caller-identity`). Todo o resto é negado, incluindo `delete-*`, `stop-*`, `terminate-*`, `release-*`, `modify-*`, `put-*`, `create-*`, `update-*`, `s3 rm/cp/mv/sync`, `ce create-*` e `--cli-input-json`/`--generate-cli-skeleton` usados para contornar;
   - `aws sts assume-role` para a role executor (qualquer ARN que contenha `secforge-finops-executor`);

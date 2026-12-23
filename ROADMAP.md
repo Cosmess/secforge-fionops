@@ -59,9 +59,9 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F6b — Modo Claude Code
 
-- [ ] Agente `finops-analyst` e comandos `/custos`, `/anomalia`, `/desperdicio`, `/plano`
-- [ ] Hook `finops-guard` (só stdlib) com suíte de testes, incluindo tentativas de contorno
-- [ ] `install-claude.sh` idempotente, que mescla o hook sem apagar um `PreToolUse` existente
+- [x] Agente `finops-analyst` e comandos `/custos`, `/anomalia`, `/desperdicio`, `/plano`
+- [x] Hook `finops-guard` (só stdlib) com suíte de testes, incluindo tentativas de contorno
+- [x] `install-claude.sh` idempotente, que mescla o hook sem apagar um `PreToolUse` existente
 
 ## Bloco B — remediação (`v0.2.0`)
 

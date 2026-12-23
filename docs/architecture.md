@@ -78,6 +78,10 @@ flowchart TB
 
 `secforge-finops init` valida as respostas com `FinOpsConfig`, grava `finops.yaml` (0600) e copia os templates de `secforge_finops/iam/` para `~/.secforge-finops/iam/`, trocando a chave da tag de proteção. Os comandos de deploy (CloudFormation, StackSet, Terraform) e as linhas de agendamento são só impressos. `secforge-finops doctor` junta as checagens locais (LLM, segredos dos canais) às sondas de `collectors/diagnostics.py`: credencial, regiões, Cost Explorer, monitors, tags de custo, opt-ins, inventário, contas e a política da role executor, com até três chamadas pagas pelo orçamento comum (ADR-0014).
 
+## Modo Claude Code
+
+`install-claude.sh` copia `claude/agents/finops-analyst.md`, os comandos de `claude/commands/` (como skills pessoais), a skill `finops-aws` e o hook `claude/hooks/finops-guard` para `~/.claude` (ou outro diretório com `--claude-dir`), mescla o hook em `settings.json` e registra o MCP. O agente só tem as tools de leitura do MCP; o terminal do Claude Code passa pelo `finops-guard`, um script só com stdlib que nunca importa o pacote: ele lê `tool_name`/`tool_input`, normaliza o comando do shell e responde `deny` ou `ask`, ou nada. Ele lê só `~/.secforge-finops/guard.json` (profiles e regiões, gerado por `secforge-finops config guard`) e grava `guard.log` (ADR-0015).
+
 ## Fluxo de `anomalies --explain`
 
 1. `collectors/anomalies.py` lista os monitors do Cost Anomaly Detection; sem monitor, avisa e segue só com a baseline. Com monitor, busca as anomalias da janela.
