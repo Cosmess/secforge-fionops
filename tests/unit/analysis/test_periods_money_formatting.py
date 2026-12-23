@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -9,6 +9,7 @@ from secforge_finops.analysis.formatting import (
     format_date,
     format_money,
     format_pct,
+    format_utc,
     mask_account,
 )
 from secforge_finops.analysis.money import convert, percent, round_money, total
@@ -77,7 +78,9 @@ class TestFormatting:
         ("amount", "currency", "expected"),
         [
             ("1234.5", "USD", "US$ 1.234,50"),
-            ("0.004", "USD", "US$ 0,00"),
+            ("0.004", "USD", "< US$ 0,01"),
+            ("0", "USD", "US$ 0,00"),
+            ("-0.004", "USD", "-< US$ 0,01"),
             ("-12.345", "BRL", "-R$ 12,34"),
             ("1000000", "EUR", "€ 1.000.000,00"),
             ("7", "JPY", "JPY 7,00"),
@@ -88,7 +91,13 @@ class TestFormatting:
 
     def test_signed_money(self) -> None:
         assert format_money(Money(amount=Decimal("3.2")), signed=True) == "+US$ 3,20"
-        assert format_money(Money(amount=Decimal("0.001")), signed=True) == "US$ 0,00"
+        # Achado do teste do operador: fração de centavo não vira "US$ 0,00" ao lado de um %.
+        assert format_money(Money(amount=Decimal("0.001")), signed=True) == "+< US$ 0,01"
+        assert format_money(Money(amount=Decimal("0")), signed=True) == "US$ 0,00"
+
+    def test_utc(self) -> None:
+        moment = datetime(2026, 12, 24, 13, 7, 41, 284028, tzinfo=timezone(timedelta(hours=-3)))
+        assert format_utc(moment) == "24/12/2026 16:07 UTC"
 
     def test_pct(self) -> None:
         assert format_pct(Decimal("23.456"), signed=True) == "+23,5%"
