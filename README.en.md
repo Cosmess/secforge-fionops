@@ -6,7 +6,7 @@
 
 A FinOps agent for AWS, open source (Apache-2.0) and local-first, from the SecForge family. It generates cost reports, detects and explains anomalies, finds wasted resources and proposes fixes that only run after a person approves them.
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![PyPI](https://img.shields.io/pypi/v/secforge-finops.svg)](https://pypi.org/project/secforge-finops/)
 
 > **Status:** `v0.2.1`: read-only features (costs, waste, anomalies, notifications, MCP, skill, `init`, `doctor` and Claude Code mode) plus CLI remediation with Slack approval. Tested on a real AWS account with the [operator checklist](docs/checklist-teste.md), with its findings fixed in this release; Slack approval is covered by automated tests only. Changes are in the [CHANGELOG](CHANGELOG.md); the state with evidence lives in [`docs/progress.md`](docs/progress.md).
 
@@ -46,7 +46,7 @@ A deterministic core with several entry points. The daily report does not depend
 ## Installation and diagnostics
 
 ```bash
-uv tool install git+https://github.com/Cosmess/secforge-fionops   # or, from a clone: uv tool install .
+uv tool install secforge-finops   # or, from a clone: uv tool install .
 secforge-finops init      # wizard: profile, regions, accounts, currency, protection tag
 secforge-finops doctor    # checks credentials, regions, opt-ins, monitors, permissions and channels
 secforge-finops report
@@ -224,7 +224,7 @@ It only uses the MCP server's tools; without the server configured, it has nowhe
 Claude Code becomes the investigation operator: the `finops-analyst` agent, the `/custos`, `/anomalia`, `/desperdicio` and `/plano` commands, the `finops-aws` skill, the MCP server and the `finops-guard` hook.
 
 ```bash
-uv tool install git+https://github.com/Cosmess/secforge-fionops   # the MCP needs the command on PATH
+uv tool install secforge-finops   # the MCP needs the command on PATH
 secforge-finops init && secforge-finops doctor
 git clone https://github.com/Cosmess/secforge-fionops.git && cd secforge-fionops
 ./install-claude.sh                              # in ~/.claude: applies to all projects

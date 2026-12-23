@@ -10,7 +10,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Onde paramos:** F0 a F8 mergeadas, `v0.2.0` (primeira tag, inclui o escopo da `v0.1.0`) e `v0.2.1` com os achados do teste do operador corrigidos (PRs #15 a #19): guard cobrindo tools `mcp__*`, plano substituído quando o recurso muda, conta mascarada no Slack, máscara do MCP sem pegar ID de plano, fração de centavo e prazos legíveis. O Slack segue só com testes automatizados, por decisão do operador.
 
-**Próximo passo:** nenhum compromisso aberto. Candidatos, na ordem do ROADMAP ("Depois da v0.2.0"): publicação no PyPI e a calibração dos scanners com uso real. Particularidade aprendida: não encadear `gh pr merge` depois de `gh pr checks --watch` sem conferir o resultado (a PR #17 entrou com um job vermelho, intermitente).
+**PyPI:** `secforge-finops` 0.2.1 publicado em 23/12/2026 pelo `release.yml` (Trusted Publishing; TestPyPI e PyPI com os mesmos SHA-256 dos artefatos do workflow; aprovação manual do ambiente `pypi` pelo operador). `uv tool install secforge-finops` e `uvx secforge-finops@0.2.1 version` conferidos numa venv limpa.
+
+**Próximo passo:** nenhum compromisso aberto. Candidatos: links absolutos no README (os relativos quebram na página do PyPI), empacotar o modo Claude Code no wheel e calibrar os scanners com uso real. Particularidade aprendida: não encadear `gh pr merge` depois de `gh pr checks --watch` sem conferir o resultado (a PR #17 entrou com um job vermelho, intermitente).
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
