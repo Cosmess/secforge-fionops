@@ -902,6 +902,11 @@ def plan(
         if proposal.record is not None:
             if proposal.reused:
                 typer.echo(f"(plano aberto reaproveitado para {proposal.finding_id})")
+            if proposal.superseded:
+                typer.echo(
+                    f"(o recurso mudou: {proposal.superseded} foi substituído por "
+                    f"{proposal.record.plan.id}; aprove o novo)"
+                )
             typer.echo(describe(proposal.record, now))
         else:
             typer.echo(f"## {proposal.finding_id}: sem plano\n")

@@ -6,6 +6,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Corrigido
 
+- `plan`: com um plano aberto (inclusive aprovado) cujo recurso mudou, o plano antigo vira `substituído` (status novo, evento `plan_superseded` na auditoria) e sai um plano novo; antes, o `plan` devolvia o plano antigo e o executor abortava sem saída. O MCP devolve `superseded` em `propose_remediation`.
 - `finops-guard`: passa a interceptar também as tools de MCP e de plugin (`mcp__*`). Campos de comando recebem a análise do Bash; campos de código, as regras de credencial, segredo e SDK e a detecção de chamadas da AWS CLI em lista de argumentos. O instalador atualiza o matcher de quem já tinha instalado.
 
 ## [0.2.0] - 2026-12-23

@@ -230,6 +230,7 @@ class ReadOnlyService:
                 {
                     "created": not proposal.reused,
                     "reused": proposal.reused,
+                    "superseded": proposal.superseded,
                     "plan": summary(record, now),
                     "markdown": describe(record, now),
                     "approve_command": approve_command(record.plan.id),

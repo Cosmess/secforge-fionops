@@ -48,6 +48,7 @@ class Proposal:
     finding_id: str
     record: PlanRecord | None = None
     reused: bool = False
+    superseded: str | None = None
     problems: list[str] = field(default_factory=list)
 
     @property
@@ -112,16 +113,28 @@ def _propose_one(
         return proposal
 
     existing = store.open_plan_for(finding.id, now)
-    if existing is not None:
-        proposal.record, proposal.reused = existing, True
-        return proposal
-
     playbook = PLAYBOOKS[playbook_id]
     try:
         state = state_reader(finding, playbook.resource_kind)
     except ResourceStateError as exc:
+        if existing is not None:  # o executor relê o recurso antes de agir
+            proposal.record, proposal.reused = existing, True
+            return proposal
         proposal.problems.append(f"não foi possível ler o recurso: {exc}")
         return proposal
+    if existing is not None:
+        if playbook.fingerprint(state) == existing.plan.params.get("fingerprint"):
+            proposal.record, proposal.reused = existing, True
+            return proposal
+        # O recurso mudou: o plano aberto (inclusive aprovado) não vale mais.
+        store.save(existing.model_copy(update={"status": PlanStatus.SUPERSEDED}))
+        audit.append(
+            "plan_superseded",
+            plan_id=existing.plan.id,
+            now=now,
+            data={"finding_id": finding.id, "previous_status": existing.status.value},
+        )
+        proposal.superseded = existing.plan.id
     blockers = playbook.preconditions(state, settings_for(config, now))
     if blockers:
         proposal.problems.extend(blockers)

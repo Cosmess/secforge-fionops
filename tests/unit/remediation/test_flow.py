@@ -110,6 +110,27 @@ class TestPlanner:
         second = plan_one(env, finding)
         assert second.reused
         assert second.record == first.record
+        assert second.superseded is None
+
+    def test_changed_resource_supersedes_approved_plan(self, env: Env) -> None:
+        # Achado do teste do operador: o plano aprovado ficava preso a um recurso que mudou.
+        volume = env.volume()
+        finding = make_finding(FindingKind.EBS_UNATTACHED, volume)
+        first = plan_one(env, finding)
+        assert first.record is not None
+        old = approved(env, first.record)
+        env.ec2.create_tags(Resources=[volume], Tags=[{"Key": "team", "Value": "x"}])
+
+        second = plan_one(env, finding)
+        assert second.ok, second.problems
+        assert second.record is not None
+        assert not second.reused
+        assert second.superseded == old.plan.id
+        assert second.record.plan.id != old.plan.id
+        assert second.record.status is PlanStatus.PENDING
+        assert env.store.load(old.plan.id).status is PlanStatus.SUPERSEDED
+        assert events(env)[-2:] == ["plan_superseded", "plan_created"]
+        assert env.audit.verify().ok
 
     def test_finding_outside_inventory_is_rejected(self, env: Env) -> None:
         inventory = inventory_of([make_finding(FindingKind.EBS_UNATTACHED, env.volume())], env.now)

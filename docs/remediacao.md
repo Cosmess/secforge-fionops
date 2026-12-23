@@ -54,7 +54,7 @@ secforge-finops reject <plan-id> --reason "..."   # recusa, ou revoga uma aprova
 secforge-finops audit verify                # confere a corrente de hashes da auditoria
 ```
 
-- **`plan`** só aceita achados acionáveis do último `waste` com até `findings_max_age_hours`. Relê cada recurso com a role reader; tag de proteção, recurso gerenciado (ASG, EKS, ECS…), spot, instance store, AMI, Backup, PTR e as outras precondições impedem o plano e aparecem na saída. Se já existe plano aberto para o achado, ele é reaproveitado. Sai com 1 se nenhum plano saiu e com 4 se só parte saiu.
+- **`plan`** só aceita achados acionáveis do último `waste` com até `findings_max_age_hours`. Relê cada recurso com a role reader; tag de proteção, recurso gerenciado (ASG, EKS, ECS…), spot, instance store, AMI, Backup, PTR e as outras precondições impedem o plano e aparecem na saída. Se já existe plano aberto para o achado e o recurso não mudou, ele é reaproveitado; se mudou (tags ou atributos), o plano antigo, mesmo aprovado, vira `substituído` (evento `plan_superseded` na auditoria) e sai um plano novo para aprovar. Sai com 1 se nenhum plano saiu e com 4 se só parte saiu.
 - **`approve`** exige um terminal de verdade: não funciona por pipe, agendador ou agente. A aprovação fica presa ao `plan_hash` (o plano inteiro, inclusive a impressão digital do recurso) e expira em `approval_ttl_hours`.
 - **`execute`** confere de novo, antes de assumir a role executor: remediação e playbook ligados, plano coerente com o achado, aprovação válida e recurso igual ao do plano (existe, sem bloqueio e com as mesmas tags e atributos). Qualquer divergência aborta e vai para a auditoria. Aprovado, assume a role executor por 900 s com uma session policy que só libera as ações do playbook no ARN do plano, e cada chamada passa por `DryRun=True`. Com `--execute`, roda os passos em ordem. Um plano executado ou com falha não roda de novo.
 - No `ebs_snapshot_and_delete`, se o snapshot não completar em `snapshot_timeout_minutes`, o volume não é apagado e o plano fica `falhou`. O snapshot criado continua lá, marcado.
@@ -105,7 +105,7 @@ Com `remediation.enabled`, o MCP ganha `propose_remediation(finding_id)` e `get_
 | `defina SECFORGE_FINOPS_EXECUTOR_EXTERNAL_ID` | Exporte o ExternalId usado no template |
 | `não foi possível assumir …secforge-finops-executor (AccessDenied)` | A role não existe na conta, a trust policy não inclui a sua identidade ou o ExternalId difere |
 | `dry-run de … recusado (UnauthorizedOperation)` | A política da role executor não libera a ação, ou o recurso tem a tag de proteção |
-| `o recurso mudou desde o plano` | Tags ou estado mudaram: rode `waste` e `plan` de novo |
+| `o recurso mudou desde o plano` | Tags ou estado mudaram: rode `waste` e `plan` de novo; o plano antigo vira `substituído` e o novo precisa de aprovação |
 | `a aprovação expirou` | Gere outro plano e aprove de novo |
 | `approvers.slack_user_ids está vazio` | Preencha com os IDs `U…` de quem aprova |
 | `precisa começar com xoxb-` / `xapp-` | Bot token em `SLACK_BOT_TOKEN`, token de app em `SLACK_APP_TOKEN` (não troque) |
