@@ -41,6 +41,8 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/Cosmess/secforge-fionops"
 Issues = "https://github.com/Cosmess/secforge-fionops/issues"
+Documentation = "https://github.com/Cosmess/secforge-fionops/tree/main/docs"
+Changelog = "https://github.com/Cosmess/secforge-fionops/blob/main/CHANGELOG.md"
 
 [project.scripts]
 secforge-finops = "secforge_finops.cli:main"

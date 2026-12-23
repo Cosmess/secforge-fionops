@@ -4,6 +4,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+### Adicionado
+
+- Publicação no PyPI pelo workflow `release.yml` com Trusted Publishing (OIDC, sem token): build, testes e `twine check`, TestPyPI e PyPI com aprovação manual ([docs/publicacao.md](docs/publicacao.md)). URLs de documentação e changelog nos metadados do pacote.
+
 ## [0.2.1] - 2026-12-23
 
 Corrige os problemas conhecidos da 0.2.0, encontrados no teste do operador.
