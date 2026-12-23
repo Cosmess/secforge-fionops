@@ -1,0 +1,28 @@
+# Manifest do app do Slack para o SecForge FinOps (mensagens + botões de aprovação).
+# Crie em https://api.slack.com/apps > Create New App > From a manifest e cole este YAML.
+# Depois:
+#   1. Install to Workspace e copie o "Bot User OAuth Token" (xoxb-...) para SLACK_BOT_TOKEN.
+#   2. Basic Information > App-Level Tokens: gere um token com o escopo connections:write
+#      (xapp-...) para SLACK_APP_TOKEN.
+#   3. Convide o bot para o canal de notifications.slack.channel (/invite @secforge-finops).
+# Campos conferidos em docs.slack.dev/reference/app-manifest em 2026-12-22. Com Socket
+# Mode não há Request URL: o `slack-listen` abre a conexão de saída.
+_metadata:
+  major_version: 1
+display_information:
+  name: SecForge FinOps
+  description: Custos, desperdício e planos de remediação da AWS com aprovação humana.
+features:
+  bot_user:
+    display_name: secforge-finops
+    always_online: false
+oauth_config:
+  scopes:
+    bot:
+      - chat:write
+settings:
+  interactivity:
+    is_enabled: true
+  socket_mode_enabled: true
+  org_deploy_enabled: false
+  token_rotation_enabled: false

@@ -170,6 +170,12 @@ class RemediationConfig(_Section):
     snapshot_timeout_minutes: int = Field(default=30, ge=1, le=180)
     # Idade máxima do inventário salvo pelo `waste` para gerar planos a partir dele.
     findings_max_age_hours: int = Field(default=24, ge=1, le=168)
+    # `run --weekly` gera planos pendentes dos achados com playbook ligado (e os envia
+    # ao Slack com botões, se o canal estiver ligado).
+    plan_on_weekly: bool = True
+    # Com true, o `slack-listen` executa (com --execute) logo após uma aprovação válida
+    # no Slack. Padrão: só aprova; a execução fica no terminal.
+    execute_on_slack_approval: bool = False
 
     @field_validator("protected_tag_key")
     @classmethod

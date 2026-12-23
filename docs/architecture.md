@@ -118,6 +118,8 @@ sequenceDiagram
 
 O planner é determinístico: o tipo do achado define o playbook, sem LLM (ADR-0016). Os playbooks (`remediation/playbooks/`) são puros: precondições sobre o estado lido em `collectors/resource_state.py`, passos como dados e a session policy. Só `remediation/executor.py` chama APIs de escrita. O MCP alcança `planner`, `store` e `describe`, nunca `approvals` nem `executor` (teste de arquitetura transitivo).
 
+No Slack (F8), `plan --notify` e o `run --weekly` mandam o plano com botões pelo `notifiers/http.py`; o `slack-listen` (`notifiers/slack_listener.py`, único módulo com o Bolt) recebe o clique em Socket Mode e repassa para `remediation/slack_approval.py`, que confere allowlist, `plan_hash` do botão e prazo, e aprova pelo mesmo `approvals.approve` da CLI. Executar logo depois só acontece com `remediation.execute_on_slack_approval`, com o executor injetado pela CLI (ADR-0017).
+
 ## Estado local
 
 Tudo em `~/.secforge-finops/`: `finops.yaml` e `iam/` gerados pelo `init`, cache SQLite, `findings/latest.json` (último inventário do `waste`), `plans/<plan-id>.json` (plano, achado, aprovação e execuções, 0600), `audit/audit.jsonl` e `guard.log` do modo Claude Code. Nada disso vai para o repositório.

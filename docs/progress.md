@@ -8,9 +8,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-22
 
-**Onde paramos:** fundação da documentação (PR #1), F0 a F6 (PRs #2 a #8) e F6b (PR #9) mergeadas: o Bloco A (`v0.1.0`, somente leitura) está completo no código. F7 (remediação pela CLI) entregue na PR #10: playbooks com precondições, planner determinístico a partir do inventário do `waste`, guard, aprovação na CLI presa ao `plan_hash`, executor que revalida tudo e assume a role executor com `ExternalId` e session policy, auditoria JSONL encadeada, `plan/plans/approve/reject/execute/audit` e `propose_remediation`/`get_plan_status` no MCP. Falta o teste do operador no Claude Code e numa conta AWS real (Bloco A e F7) antes de marcar versões.
+**Onde paramos:** fundação da documentação (PR #1), F0 a F6b (PRs #2 a #9, Bloco A) e F7 (PR #10) mergeadas. F8 (aprovação pelo Slack) entregue na PR #11: `slack-listen` em Socket Mode, botões com `plan_hash`, allowlist com recusa auditada, `plan --notify` e planos do `run --weekly`. Com isso o escopo do Bloco A (`v0.1.0`) e do Bloco B (`v0.2.0`) está no código.
 
-**Próximo passo:** F8 (aprovação pelo Slack, Socket Mode): `slack-listen`, botões Aprovar/Recusar com `plan_id`, aprovador só de `approvers.slack_user_ids` (a função `approver_allowed` já trata o canal `slack`), recusa e plano expirado auditados, e mensagem com o comando da CLI quando o listener não estiver de pé. Junto: `run --weekly` gerar planos pendentes e enviá-los com botões (anotado no ROADMAP). Para o Slack, conferir a versão e a licença do `slack_bolt`/`slack_sdk` antes de adicionar.
+**Próximo passo:** o teste do operador, que ele vai fazer no fim: modo Claude Code de verdade (`install-claude.sh`, `/custos`, `/desperdicio`, `/plano`, o guard numa sessão real), uma conta AWS real (`doctor`, `waste`, `plan`, `approve`, `execute` em dry-run e depois `--execute` num recurso descartável, de preferência um EIP solto ou um volume de teste) e o app do Slack pelo manifest. Corrigir o que aparecer, depois marcar `v0.1.0` e `v0.2.0` (tag, CHANGELOG com data, versão no `pyproject`). Itens fora da v0.2.0 seguem no ROADMAP.
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
@@ -33,7 +33,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 | F6 — Skill, onboarding e diagnóstico | Concluída | #8 |
 | F6b — Modo Claude Code | Concluída | #9 |
 | F7 — Remediação pela CLI | Concluída | #10 |
-| F8 — Aprovação pelo Slack | Não iniciada | — |
+| F8 — Aprovação pelo Slack | Concluída | #11 |
 
 ## Registro
 
@@ -454,3 +454,41 @@ Sondagem do moto 5.x antes dos testes: `create_tags`, `create_snapshot`, `delete
 CI da PR #10 ([run 51221106405](https://github.com/Cosmess/secforge-fionops/actions/runs/51221106405)): Testes (Python 3.12) e (Python 3.14), com a suíte do guard, `shellcheck` e o smoke dos comandos novos, Auditoria de dependências e Varredura de segredos, todos `pass`.
 
 Não verificado: execução numa conta AWS real (a avaliação da session policy e da `DenyProtectionTagTampering` pelo IAM de verdade, que o moto não aplica), o fluxo `approve` num terminal real (os testes injetam o TTY e a resposta) e as tools de plano num cliente MCP real.
+
+### 2026-12-22 — F8: aprovação pelo Slack
+
+Entregue:
+
+- Dependências novas: `slack-bolt` 1.31.2 e `slack-sdk` 3.53.0, ambas MIT; o Bolt só depende do `slack_sdk`, que não tem dependência obrigatória (conferido no PyPI). O Socket Mode usa o cliente embutido do `slack_sdk`, só com a biblioteca padrão.
+- `notifiers/slack_plans.py`: mensagem do plano em Block Kit (detalhes escapados, botão Aprovar com diálogo de confirmação, Recusar, comando da CLI sempre presente), valor do botão `plan-id|plan_hash`, checagem dos prefixos `xoxb-`/`xapp-`. `SlackNotifier.post` reaproveita o envio da F4.
+- `remediation/slack_approval.py`: decisão sem rede (allowlist também para recusar, hash do botão, plano pendente e no prazo), tudo auditado; execução opcional injetada.
+- `notifiers/slack_listener.py`: único módulo com o Bolt; ack imediato, decisão substitui a mensagem, recusa é efêmera; bot token recusado vira erro acionável sem ecoar a resposta.
+- CLI: `slack-listen`; `plan --notify`; `run --weekly` gera planos pendentes (`remediation.plan_on_weekly`, padrão true) e manda só os novos. Config nova: `remediation.plan_on_weekly` e `execute_on_slack_approval` (padrão false). `approve` passou a auditar também recusa por estado (expirado, já decidido).
+- Testes sem rede: `tests/conftest.py` bloqueia `socket.connect` (fora socket Unix) e desliga o IMDS do botocore. Ao ligar o bloqueio, `tests/unit/aws/test_session.py::test_missing_credentials_is_actionable` falhou: a cadeia de credenciais tentava o IMDS (169.254.169.254) de verdade desde a F1. E o primeiro teste do Bolt chegou a chamar `auth.test` no slack.com (resposta `invalid_auth`) antes do bloqueio existir; os dois estão corrigidos.
+- `docs/slack/app-manifest.yaml` (campos e escopo `connections:write` do token de app conferidos em docs.slack.dev em 2026-12-22), seção Slack em `docs/remediacao.md`, ADR-0017, T8 atualizado, notas na SPEC §9 e §11, README, arquitetura, CHANGELOG, ROADMAP, CLAUDE.md e CI.
+
+Critérios de aceite da SPEC §14 (F8):
+
+- Aprovador fora da allowlist recusado e auditado: `test_slack_approval.py::TestDecision::test_outsider_is_refused_and_audited` (aprovar e recusar) e `TestListener::test_refusal_is_ephemeral` (pelo Bolt).
+- Plano expirado recusado: `TestDecision::test_expired_plan_is_refused_and_audited`.
+- Além disso: botão de plano alterado ou adulterado recusado, clique duplo, recusa, execução só com o opt-in, escape de nome malicioso na mensagem, `slack-listen` recusa configuração ruim, `plan --notify` manda uma vez só e falha vira saída 4, `run --weekly` gera e manda só os planos novos, manifest mínimo, e testes de arquitetura (Bolt só no listener; a decisão do Slack nunca alcança o executor).
+
+Evidência local (macOS, Python 3.14.7):
+
+```text
+$ .venv/bin/ruff check src tests claude && .venv/bin/ruff format --check src tests claude
+All checks passed!
+$ .venv/bin/mypy && .venv/bin/mypy --strict claude/hooks/finops-guard-test
+Success: no issues found in 133 source files
+Success: no issues found in 1 source file
+$ .venv/bin/pytest -q
+509 passed
+$ .venv/bin/bandit -q -c pyproject.toml -r src; echo $?
+0
+$ python3 claude/hooks/finops-guard-test claude/hooks/finops-guard
+finops-guard: 169/169 casos ok
+```
+
+CI da PR #11 ([run 51226472433](https://github.com/Cosmess/secforge-fionops/actions/runs/51226472433)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências (`pip-audit` com `slack-bolt` e `slack-sdk`) e Varredura de segredos, todos `pass`.
+
+Não verificado: o listener conectado a um workspace real (Socket Mode, ack em 3 s, `respond` substituindo a mensagem), a aparência da mensagem no Slack e o manifest importado de verdade.

@@ -40,6 +40,7 @@ BASH_CASES: list[tuple[str, str]] = [
     ("secforge-finops plans --all", NONE),
     ("secforge-finops plans plan-0123456789ab --format json", NONE),
     ("secforge-finops audit verify", NONE),
+    ("secforge-finops plan --notify", NONE),
     ("uv run secforge-finops doctor", NONE),
     ("python3 -c 'import boto3; print(boto3.client(\"ec2\").describe_volumes())'", NONE),
     ("cat README.md", NONE),

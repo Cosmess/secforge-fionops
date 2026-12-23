@@ -393,7 +393,8 @@ secforge-finops reject    <plan-id> [--reason ...]          # recusa ou revoga a
 secforge-finops execute   <plan-id> [--execute]             # padrão é dry-run
 secforge-finops audit     verify | show [--plan <id>]       # auditoria encadeada
 secforge-finops run       --daily | --weekly                # pipeline completo p/ agendar
-secforge-finops slack-listen                                # Socket Mode p/ botões de aprovação
+secforge-finops slack-listen                                # Socket Mode p/ botões de aprovação (F8)
+secforge-finops plan --notify                               # manda os planos novos ao Slack com botões
 secforge-finops mcp                                         # inicia MCP server (stdio)
 ```
 
@@ -421,7 +422,7 @@ Regras de prompt: prompts em `agents/prompts/*.md` versionados; saída sempre JS
 
 ## 11. Notificações
 
-- **Slack**: Block Kit. Relatório resumido (o botão "Ver detalhes" fica para quando houver relatório hospedado; ADR-0012). Para cada `ActionPlan`: botões `Aprovar` / `Recusar` com `plan_id` no `value`; o handler valida aprovador, TTL e `plan_hash`. Socket Mode ⇒ não precisa de URL pública, mas exige o processo `slack-listen` rodando (ver §0). Se o listener não estiver ativo, a mensagem deve mostrar também o comando CLI de aprovação.
+- **Slack**: Block Kit. Relatório resumido (o botão "Ver detalhes" fica para quando houver relatório hospedado; ADR-0012). Para cada `ActionPlan`: botões `Aprovar` / `Recusar` com `plan_id` no `value`; o handler valida aprovador, TTL e `plan_hash`. Socket Mode ⇒ não precisa de URL pública, mas exige o processo `slack-listen` rodando (ver §0). Se o listener não estiver ativo, a mensagem deve mostrar também o comando CLI de aprovação. (F8: o `value` leva `plan_id|plan_hash`; por padrão o Slack só aprova, e executar logo após a aprovação é opt-in com `remediation.execute_on_slack_approval`; ver ADR-0017.)
 - **Teams**: POST no webhook do Workflows com Adaptive Card (template `teams_card.json`). Apenas informativo; inclua o comando CLI de aprovação no card.
 - **E-mail**: HTML + texto puro. Informativo.
 - `run --daily` cobre custo do mês e anomalias; `run --weekly`, últimos 7 dias, anomalias e desperdício (ADR-0012).

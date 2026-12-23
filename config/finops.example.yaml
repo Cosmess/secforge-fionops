@@ -48,9 +48,11 @@ remediation:
   approval_ttl_hours: 24             # aprovação e plano pendente expiram depois disso
   snapshot_timeout_minutes: 30       # espera do snapshot antes de apagar um volume
   findings_max_age_hours: 24         # planos só saem de um `waste` recente
+  plan_on_weekly: true               # `run --weekly` gera planos pendentes (e manda ao Slack)
+  execute_on_slack_approval: false   # true: o slack-listen executa logo após aprovar
 
 approvers:
-  slack_user_ids: []
+  slack_user_ids: []                  # IDs de usuário (U…/W…) que podem aprovar no Slack
 
 # Canais do --notify e do `run`. Segredos só por variável de ambiente (nomes abaixo).
 # A falha de um canal não impede os outros; a saída fica em 4.

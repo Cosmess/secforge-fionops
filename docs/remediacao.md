@@ -59,6 +59,33 @@ secforge-finops audit verify                # confere a corrente de hashes da au
 - **`execute`** confere de novo, antes de assumir a role executor: remediação e playbook ligados, plano coerente com o achado, aprovação válida e recurso igual ao do plano (existe, sem bloqueio e com as mesmas tags e atributos). Qualquer divergência aborta e vai para a auditoria. Aprovado, assume a role executor por 900 s com uma session policy que só libera as ações do playbook no ARN do plano, e cada chamada passa por `DryRun=True`. Com `--execute`, roda os passos em ordem. Um plano executado ou com falha não roda de novo.
 - No `ebs_snapshot_and_delete`, se o snapshot não completar em `snapshot_timeout_minutes`, o volume não é apagado e o plano fica `falhou`. O snapshot criado continua lá, marcado.
 
+## Pelo Slack
+
+Aprovação pelos botões Aprovar/Recusar, em Socket Mode: sem URL pública, mas com o processo `secforge-finops slack-listen` rodando ([ADR-0017](adr/0017-aprovacao-pelo-slack-em-socket-mode.md)).
+
+1. Crie o app pelo manifest [`docs/slack/app-manifest.yaml`](slack/app-manifest.yaml) (escopo `chat:write`, interatividade e Socket Mode ligados). Instale no workspace e gere o token de app com o escopo `connections:write`.
+2. Exporte os tokens e convide o bot para o canal:
+
+   ```bash
+   export SLACK_BOT_TOKEN='xoxb-...'   # notifications.slack.bot_token_env
+   export SLACK_APP_TOKEN='xapp-...'   # notifications.slack.app_token_env
+   ```
+
+3. Na config: `notifications.slack.enabled: true`, o canal e os IDs de quem aprova em `approvers.slack_user_ids` (no Slack: perfil > ⋮ > Copiar ID do membro, `U…`).
+4. Suba o listener num host que fica ligado (VM pequena, container, systemd):
+
+   ```bash
+   secforge-finops slack-listen
+   ```
+
+5. Mande os planos: `secforge-finops plan --notify`, ou deixe o `run --weekly` gerar e enviar os novos (`remediation.plan_on_weekly`).
+
+Cada clique é conferido: quem clicou precisa estar na allowlist (também para recusar); o botão leva o `plan_hash` da mensagem e é recusado se o plano mudou; plano expirado ou já decidido é recusado. Toda recusa vai para a auditoria e aparece só para quem clicou. A aprovação vale como a da CLI.
+
+Por padrão o Slack **só aprova**; a execução continua no terminal (`execute <plan-id>` e `--execute`). Com `remediation.execute_on_slack_approval: true`, o listener executa logo após a aprovação, com todas as revalidações; o processo então precisa das credenciais e do `SECFORGE_FINOPS_EXECUTOR_EXTERNAL_ID`.
+
+Se o listener estiver parado, os botões não respondem e o plano expira pelo prazo; a mensagem sempre traz o comando da CLI.
+
 ## Pelo Claude
 
 Com `remediation.enabled`, o MCP ganha `propose_remediation(finding_id)` e `get_plan_status(plan_id)`. O `/plano <id>` do modo Claude Code usa as duas: cria o plano pendente e mostra o comando `secforge-finops approve <plan-id>` para você rodar no seu terminal. Não há tool de aprovar nem de executar, e o `finops-guard` nega `approve` e `execute --execute` no terminal do Claude (pergunta antes de `execute` em dry-run e de `reject`).
@@ -67,7 +94,7 @@ Com `remediation.enabled`, o MCP ganha `propose_remediation(finding_id)` e `get_
 
 - Planos: `~/.secforge-finops/plans/<plan-id>.json` (0600). Editar um plano aprovado muda o `plan_hash` e o executor aborta.
 - Inventário: `~/.secforge-finops/findings/latest.json`.
-- Auditoria: `~/.secforge-finops/audit/audit.jsonl`, uma linha por evento (`plan_created`, `plan_blocked`, `approval_denied`, `plan_approved`, `plan_rejected`, `execution_dry_run`, `execution_abortado`, `execution_executado`, `execution_falhou`), cada uma com o hash da anterior. `secforge-finops audit show --plan <id>` filtra. O hash encadeado detecta adulteração acidental, não protege contra quem controla a máquina.
+- Auditoria: `~/.secforge-finops/audit/audit.jsonl`, uma linha por evento (`plan_created`, `plan_blocked`, `approval_denied`, `rejection_denied`, `plan_approved`, `plan_rejected`, `execution_dry_run`, `execution_abortado`, `execution_executado`, `execution_falhou`), cada uma com o hash da anterior. `secforge-finops audit show --plan <id>` filtra. O hash encadeado detecta adulteração acidental, não protege contra quem controla a máquina.
 
 ## Problemas comuns
 
@@ -80,3 +107,7 @@ Com `remediation.enabled`, o MCP ganha `propose_remediation(finding_id)` e `get_
 | `dry-run de … recusado (UnauthorizedOperation)` | A política da role executor não libera a ação, ou o recurso tem a tag de proteção |
 | `o recurso mudou desde o plano` | Tags ou estado mudaram: rode `waste` e `plan` de novo |
 | `a aprovação expirou` | Gere outro plano e aprove de novo |
+| `approvers.slack_user_ids está vazio` | Preencha com os IDs `U…` de quem aprova |
+| `precisa começar com xoxb-` / `xapp-` | Bot token em `SLACK_BOT_TOKEN`, token de app em `SLACK_APP_TOKEN` (não troque) |
+| Botão responde "você não está em approvers.slack_user_ids" | Peça para incluir o seu ID na config e reinicie o `slack-listen` |
+| Botão sem resposta no Slack | O `slack-listen` não está rodando; aprove pela CLI |
