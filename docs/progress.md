@@ -347,5 +347,7 @@ $ secforge-finops doctor; echo $?   # sem credenciais AWS
 1
 ```
 
+CI da PR #8 ([run 51211480754](https://github.com/Cosmess/secforge-fionops/actions/runs/51211480754)): Testes (Python 3.12) e (Python 3.14), com `init --help` e `doctor --help` no smoke, Auditoria de dependências e Varredura de segredos, todos `pass`.
+
 Não verificado: o módulo Terraform (sem `terraform` neste ambiente; só os testes de texto), deploy real do CloudFormation/StackSet, o `doctor` contra uma conta AWS real e a skill carregada no Claude Code de verdade.
 
