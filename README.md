@@ -128,6 +128,42 @@ uv run secforge-finops anomalies --notify           # report, waste e anomalies 
 - **Códigos de saída do `run`:** 0 sem alertas, 3 com anomalia ou achado acima dos mínimos, 4 se alguma parte ou canal falhou, 1 se nenhuma parte rodou (por exemplo, sem credenciais AWS; a falha ainda é notificada).
 - **Agendar:** uma linha de cron como `0 9 * * * secforge-finops run --daily` já funciona; o `init` da F6 vai gerar cron, systemd timer e Agendador do Windows.
 
+## MCP server para o Claude (já disponível, a partir do código-fonte)
+
+Conversa sobre custos no Claude Code ou no Claude Desktop com os dados reais da conta, só leitura.
+
+```bash
+# Claude Code, a partir do clone do repositório
+claude mcp add --scope user secforge-finops -- uv run --directory "$PWD" secforge-finops mcp
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "secforge-finops": {
+      "command": "uv",
+      "args": ["run", "--directory", "/caminho/para/secforge-fionops", "secforge-finops", "mcp"],
+      "env": { "AWS_PROFILE": "secforge-finops-reader" }
+    }
+  }
+}
+```
+
+Instalado com `uv tool install`, basta `"command": "secforge-finops", "args": ["mcp"]`.
+
+| Tool | O que devolve |
+|---|---|
+| `get_cost_summary(period, group_by)` | O relatório de custos do `report` (`mtd`, `last-month`, `7d`; `service`, `account`, `region` ou `tag:<chave>`) |
+| `get_anomalies(days, explain)` | O relatório do `anomalies`; com `explain`, explicações do LLM se houver chave no ambiente do servidor |
+| `list_waste(min_savings_usd)` | O relatório do `waste` |
+| `get_recommendations(source)` | Só uma fonte: `hub`, `compute_optimizer` ou `savings_plans` |
+
+- **Só leitura:** nenhuma tool altera a conta, aprova ou executa; `propose_remediation` chega na F7 e aprovar continua só na CLI ([ADR-0013](docs/adr/0013-mcp-server-somente-leitura.md)).
+- **Custo:** os limites de `aws.ce_max_calls_per_run` e `cloudwatch_max_metrics_per_run` valem para a sessão inteira do servidor, com cache. Esgotado o limite, reinicie o servidor.
+- **Dados:** cada resultado traz o Markdown (os mesmos números da CLI) e o JSON, com IDs de conta mascarados. Nomes de recurso e serviço chegam ao modelo do cliente.
+
 ## Começo rápido (quando a `v0.1.0` sair)
 
 ```bash

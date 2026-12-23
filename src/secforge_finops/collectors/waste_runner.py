@@ -158,6 +158,7 @@ class _Runner:
     def scan_account(
         self, account: str, scanners: Sequence[tuple[str, Scanner]], recommendations: bool
     ) -> None:
+        """`recommendations` liga o Compute Optimizer nesta conta."""
         try:
             session = self.sessions.reader_session(account)
         except AwsSessionError as exc:
@@ -222,11 +223,17 @@ def run_waste_scan(
     accounts: Sequence[str],
     scanners: Sequence[tuple[str, Scanner]] | None = None,
     include_recommendations: bool = True,
+    compute_optimizer: bool | None = None,
+    hub: bool | None = None,
 ) -> ScanResult:
+    """`compute_optimizer` e `hub` escolhem fontes de recomendação; sem eles, valem
+    as duas quando `include_recommendations` (a tool `get_recommendations` usa uma só)."""
     runner = _Runner(config, sessions, budget, clock)
     selected = REGIONAL_SCANNERS if scanners is None else scanners
+    use_optimizer = include_recommendations if compute_optimizer is None else compute_optimizer
+    use_hub = include_recommendations if hub is None else hub
     for account in accounts:
-        runner.scan_account(account, selected, include_recommendations)
-    if include_recommendations:
+        runner.scan_account(account, selected, use_optimizer)
+    if use_hub:
         runner.scan_hub(accounts)
     return runner.result

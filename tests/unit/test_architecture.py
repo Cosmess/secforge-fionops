@@ -86,3 +86,24 @@ def test_network_only_in_notifier_transports() -> None:
         and imported_roots(path) & forbidden
     ]
     assert offenders == []
+
+
+def test_mcp_sdk_only_in_mcp_server() -> None:
+    offenders = [
+        relative
+        for path in PACKAGE.rglob("*.py")
+        if not (relative := path.relative_to(PACKAGE).as_posix()).startswith("mcp_server/")
+        and "mcp" in imported_roots(path)
+    ]
+    assert offenders == []
+
+
+def test_mcp_server_never_reaches_remediation() -> None:
+    """Aprovar e executar nunca passam pelo MCP (SPEC §5): nem import do pacote de remediação."""
+    for path in (PACKAGE / "mcp_server").rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                assert "remediation" not in node.module, path
+            if isinstance(node, ast.Import):
+                assert not any("remediation" in alias.name for alias in node.names), path
