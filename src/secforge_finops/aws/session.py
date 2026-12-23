@@ -112,7 +112,7 @@ class AwsSessions:
                 code = exc.response.get("Error", {}).get("Code", "")
                 msg = (
                     f"não foi possível assumir {role_arn} ({code}). Confira se a role existe "
-                    "na conta (StackSet de config/iam/) e se a trust policy permite a "
+                    "na conta (template de `secforge-finops init`) e se a trust policy permite a "
                     "identidade atual."
                 )
                 raise AwsSessionError(msg) from exc

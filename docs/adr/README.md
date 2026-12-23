@@ -17,3 +17,4 @@ Cada decisão relevante fica registrada aqui, no formato do [modelo](0000-modelo
 | [0011](0011-baseline-de-anomalias-mediana-e-mad.md) | Baseline própria de anomalias com mediana e MAD | Aceito |
 | [0012](0012-notificacoes-por-resumo-neutro.md) | Notificações a partir de um resumo neutro, com escape por canal | Aceito |
 | [0013](0013-mcp-server-somente-leitura.md) | MCP server somente leitura com orçamento por sessão | Aceito |
+| [0014](0014-onboarding-local-e-doctor-so-leitura.md) | `init` que só grava arquivos e `doctor` que só lê | Aceito |

@@ -1,0 +1,196 @@
+# Roles da SecForge FinOps para uma conta ou para um StackSet de AWS Organizations.
+# Gerado a partir de reader-policy.json e executor-policy.json; um teste confere que não
+# divergem. O `secforge-finops init` grava uma cópia com a chave de proteção da config.
+# A ferramenta nunca cria esta stack: quem cria é você, com o comando que o init imprime.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: SecForge FinOps - role reader (somente leitura) e, opcional, role executor.
+
+Parameters:
+  TrustedPrincipalArn:
+    Type: String
+    Description: ARN da identidade que roda a ferramenta (role do SSO, da VM ou da conta de gerenciamento).
+    AllowedPattern: "^arn:aws[a-z-]*:iam::[0-9]{12}:(root|role/.+|user/.+)$"
+  CreateExecutor:
+    Type: String
+    Description: Cria a role executor (remediação, Bloco B). Deixe false até usar remediação.
+    AllowedValues: ["true", "false"]
+    Default: "false"
+  ExecutorExternalId:
+    Type: String
+    Description: ExternalId exigido para assumir a executor (variável SECFORGE_FINOPS_EXECUTOR_EXTERNAL_ID).
+    NoEcho: true
+    Default: ""
+
+Conditions:
+  WithExecutor: !Equals [!Ref CreateExecutor, "true"]
+
+Rules:
+  ExternalIdWithExecutor:
+    RuleCondition: !Equals [!Ref CreateExecutor, "true"]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref ExecutorExternalId, ""]]
+        AssertDescription: ExecutorExternalId é obrigatório quando CreateExecutor é true.
+
+Resources:
+  ReaderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: secforge-finops-reader
+      Description: SecForge FinOps - somente leitura.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ToolPrincipal
+            Effect: Allow
+            Principal:
+              AWS: !Ref TrustedPrincipalArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: secforge-finops-reader
+          PolicyDocument: {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "Billing",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ce:GetCostAndUsage",
+                    "ce:GetCostForecast",
+                    "ce:GetDimensionValues",
+                    "ce:GetTags",
+                    "ce:GetAnomalies",
+                    "ce:GetAnomalyMonitors",
+                    "ce:GetSavingsPlansPurchaseRecommendation",
+                    "ce:GetSavingsPlansCoverage",
+                    "ce:GetSavingsPlansUtilization",
+                    "ce:GetReservationCoverage",
+                    "cost-optimization-hub:ListRecommendations",
+                    "cost-optimization-hub:GetRecommendation",
+                    "cost-optimization-hub:ListEnrollmentStatuses",
+                    "compute-optimizer:Get*",
+                    "compute-optimizer:Describe*"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "Inventory",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ec2:Describe*",
+                    "elasticloadbalancing:Describe*",
+                    "rds:Describe*",
+                    "autoscaling:DescribeAutoScalingInstances",
+                    "cloudwatch:GetMetricData",
+                    "cloudwatch:ListMetrics",
+                    "cloudtrail:LookupEvents",
+                    "tag:GetResources",
+                    "organizations:ListAccounts",
+                    "sts:GetCallerIdentity"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "DoctorExecutorCheck",
+                  "Effect": "Allow",
+                  "Action": [
+                    "iam:GetRole",
+                    "iam:ListRolePolicies",
+                    "iam:GetRolePolicy"
+                  ],
+                  "Resource": "arn:aws:iam::*:role/secforge-finops-executor"
+                }
+              ]
+            }
+
+  ExecutorRole:
+    Type: AWS::IAM::Role
+    Condition: WithExecutor
+    Properties:
+      RoleName: secforge-finops-executor
+      Description: SecForge FinOps - playbooks aprovados; nunca altera a tag de proteção.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ToolPrincipal
+            Effect: Allow
+            Principal:
+              AWS: !Ref TrustedPrincipalArn
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExecutorExternalId
+      Policies:
+        - PolicyName: secforge-finops-executor
+          PolicyDocument: {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Sid": "Playbooks",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ec2:CreateSnapshot",
+                    "ec2:CreateTags",
+                    "ec2:DeleteVolume",
+                    "ec2:ReleaseAddress",
+                    "ec2:StopInstances",
+                    "ec2:DeleteSnapshot"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "DenyProtected",
+                  "Effect": "Deny",
+                  "Action": [
+                    "ec2:DeleteVolume",
+                    "ec2:StopInstances",
+                    "ec2:DeleteSnapshot",
+                    "ec2:ReleaseAddress"
+                  ],
+                  "Resource": "*",
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/finops:protected": "true"
+                    }
+                  }
+                },
+                {
+                  "Sid": "DenyProtectionTagTampering",
+                  "Effect": "Deny",
+                  "Action": [
+                    "ec2:CreateTags",
+                    "ec2:DeleteTags"
+                  ],
+                  "Resource": "*",
+                  "Condition": {
+                    "ForAnyValue:StringEquals": {
+                      "aws:TagKeys": [
+                        "finops:protected"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Sid": "OnlyActionTag",
+                  "Effect": "Deny",
+                  "Action": "ec2:CreateTags",
+                  "Resource": "*",
+                  "Condition": {
+                    "ForAnyValue:StringNotEquals": {
+                      "aws:TagKeys": [
+                        "finops:action",
+                        "finops:source-volume"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+
+Outputs:
+  ReaderRoleArn:
+    Value: !GetAtt ReaderRole.Arn
+  ExecutorRoleArn:
+    Condition: WithExecutor
+    Value: !GetAtt ExecutorRole.Arn

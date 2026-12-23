@@ -107,3 +107,30 @@ def test_mcp_server_never_reaches_remediation() -> None:
                 assert "remediation" not in node.module, path
             if isinstance(node, ast.Import):
                 assert not any("remediation" in alias.name for alias in node.names), path
+
+
+def imported_modules(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module)
+    return found
+
+
+def test_init_only_writes_local_files() -> None:
+    """O `init` não fala com a AWS nem com a remediação (ADR-0014)."""
+    modules = imported_modules(PACKAGE / "onboarding.py")
+    assert not any(
+        name.startswith(
+            ("secforge_finops.aws", "secforge_finops.collectors", "secforge_finops.remediation")
+        )
+        for name in modules
+    ), modules
+
+
+def test_doctor_never_reaches_remediation() -> None:
+    for path in (PACKAGE / "doctor.py", PACKAGE / "collectors" / "diagnostics.py"):
+        assert not any("remediation" in name for name in imported_modules(path)), path

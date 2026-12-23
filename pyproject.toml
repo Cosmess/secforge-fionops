@@ -59,7 +59,7 @@ dev = [
 packages = ["src/secforge_finops"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/secforge_finops", "tests", "config/finops.example.yaml", "README.md", "LICENSE"]
+include = ["src/secforge_finops", "tests", "skills", "config/finops.example.yaml", "README.md", "LICENSE"]
 
 [tool.ruff]
 line-length = 100

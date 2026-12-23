@@ -54,8 +54,9 @@ UNTAGGED = "(sem tag)"
 _ACTIONABLE: dict[str, str] = {
     "AccessDeniedException": (
         "acesso negado à Cost Explorer. A identidade precisa das ações ce:* da "
-        "config/iam/reader-policy.json, e em AWS Organizations deve ser a conta de "
-        "gerenciamento ou ter acesso delegado ao Billing."
+        "reader-policy.json (gerada por `secforge-finops init` em ~/.secforge-finops/iam/), "
+        "e em AWS Organizations deve ser a conta de gerenciamento ou ter acesso delegado "
+        "ao Billing."
     ),
     "DataUnavailableException": (
         "a Cost Explorer ainda não tem dados para o período. Se ela acabou de ser "
