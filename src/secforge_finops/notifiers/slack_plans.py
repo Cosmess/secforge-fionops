@@ -77,7 +77,7 @@ def _details(record: PlanRecord, now: datetime) -> list[dict[str, Any]]:
             "type": "context",
             "elements": [
                 _text(f"Reversibilidade: {escape(data['reversibility'])}"),
-                _text(f"Expira em {escape(data['expires_at'])} · status: {escape(data['status'])}"),
+                _text(f"Expira em {escape(data['expires'])} · status: {escape(data['status'])}"),
             ],
         },
     ]

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from secforge_finops.analysis.formatting import format_money
+from secforge_finops.analysis.formatting import format_money, format_utc
 from secforge_finops.models import PlanRecord
 from secforge_finops.remediation.playbooks import PLAYBOOKS
 from secforge_finops.remediation.store import is_expired
@@ -37,6 +37,7 @@ def summary(record: PlanRecord, now: datetime) -> dict[str, Any]:
         "plan_hash": plan.plan_hash(),
         "created_at": plan.created_at.isoformat(),
         "expires_at": record.expires_at.isoformat(),
+        "expires": format_utc(record.expires_at),
         "approved_by": record.approval.approver if record.approval else None,
         "rejected_by": record.rejection.by if record.rejection else None,
         "last_execution": (
@@ -71,7 +72,7 @@ def describe(record: PlanRecord, now: datetime) -> str:
         lines.append(f"- Economia estimada: {data['estimated_monthly_savings']}/mês")
     lines += [
         f"- Reversibilidade: {data['reversibility']}",
-        f"- Expira em: {data['expires_at']}",
+        f"- Expira em: {data['expires']}",
         f"- plan_hash: `{data['plan_hash']}`",
     ]
     if data["approved_by"]:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 
 from secforge_finops.models import Money, Period
@@ -21,6 +21,10 @@ def _group(amount: Decimal, places: Decimal) -> str:
 def format_money(money: Money, *, signed: bool = False) -> str:
     symbol = SYMBOLS.get(money.currency, money.currency)
     rounded = money.amount.quantize(_CENT, rounding=ROUND_HALF_EVEN)
+    if rounded == 0 and money.amount != 0:
+        # Fração de centavo: "US$ 0,00" ao lado de uma variação percentual confunde.
+        sign = "-" if money.amount < 0 else ("+" if signed else "")
+        return f"{sign}< {symbol} 0,01"
     sign = ""
     if rounded < 0:
         sign = "-"
@@ -47,6 +51,11 @@ def format_date(day: date) -> str:
 
 def format_datetime(moment: datetime) -> str:
     return moment.strftime("%d/%m/%Y %H:%M")
+
+
+def format_utc(moment: datetime) -> str:
+    """Instante para pessoas, sempre em UTC e explícito (prazos de planos e aprovações)."""
+    return moment.astimezone(UTC).strftime("%d/%m/%Y %H:%M") + " UTC"
 
 
 def mask_account(account_id: str) -> str:

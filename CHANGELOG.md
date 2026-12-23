@@ -6,6 +6,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ### Corrigido
 
+- Formatação: valor diferente de zero abaixo de 1 centavo aparece como `< US$ 0,01` (antes `US$ 0,00` ao lado de uma variação percentual); prazos de plano e de aprovação aparecem como `24/12/2026 16:07 UTC` na CLI, no Markdown e no Slack (o JSON e o MCP seguem em ISO 8601).
 - MCP: a máscara de ID de conta não pega mais o sufixo de um ID de plano sorteado só com dígitos (`plan-` + 12 hex), nem trechos de IDs hexadecimais de recurso; causava falha intermitente no CI e um ID de plano inválido na resposta de `propose_remediation`.
 - Slack: a mensagem do plano mascara o ID da conta (`****1234`), como os relatórios; a saída local do `plan` e do `plans` continua com o ID completo, para o operador conferir.
 - Auditoria: teste garante que um `execute --execute` repetido num plano já executado fica registrado como `execution_abortado` (o achado do teste do operador não se reproduziu: o código já gravava o evento).

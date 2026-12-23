@@ -29,6 +29,7 @@ import typer
 
 from secforge_finops import __version__
 from secforge_finops.agents.llm import LLMProvider, provider_from_config
+from secforge_finops.analysis.formatting import format_utc
 from secforge_finops.analysis.periods import PeriodError
 from secforge_finops.analysis.run import PartFailure, RunKind, RunReport
 from secforge_finops.audit.log import AuditLog
@@ -956,7 +957,7 @@ def plans(
         typer.echo(
             f"| {item['plan_id']} | {item['status']} | {item['playbook_id']} | "
             f"`{item['resource_id']}` | {item['estimated_monthly_savings'] or '-'} | "
-            f"{item['expires_at']} |"
+            f"{item['expires']} |"
         )
 
 
@@ -1000,7 +1001,7 @@ def approve(
         typer.echo(f"erro: {exc}", err=True)
         raise typer.Exit(ExitCode.ERROR) from exc
     approval = updated.approval
-    expires = approval.expires_at.isoformat() if approval else "?"
+    expires = format_utc(approval.expires_at) if approval else "?"
     typer.echo(
         f"Plano {plan_id} aprovado até {expires}. Próximo passo: "
         f"`secforge-finops execute {plan_id}` (dry-run) e, se estiver ok, com --execute."
