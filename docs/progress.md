@@ -451,6 +451,6 @@ erro: ID de plano inválido: '../x' (formato plan-<12 hex>)
 
 Sondagem do moto 5.x antes dos testes: `create_tags`, `create_snapshot`, `delete_volume`, `release_address`, `stop_instances` e `delete_snapshot` com `DryRun=True` respondem `DryRunOperation`; `sts:AssumeRole` com `Policy` e `ExternalId` devolve credenciais temporárias; o waiter `snapshot_completed` passa na primeira consulta.
 
-CI da PR #10: (preencher com o run).
+CI da PR #10 ([run 51221106405](https://github.com/Cosmess/secforge-fionops/actions/runs/51221106405)): Testes (Python 3.12) e (Python 3.14), com a suíte do guard, `shellcheck` e o smoke dos comandos novos, Auditoria de dependências e Varredura de segredos, todos `pass`.
 
 Não verificado: execução numa conta AWS real (a avaliação da session policy e da `DenyProtectionTagTampering` pelo IAM de verdade, que o moto não aplica), o fluxo `approve` num terminal real (os testes injetam o TTY e a resposta) e as tools de plano num cliente MCP real.
