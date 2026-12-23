@@ -8,9 +8,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-22
 
-**Onde paramos:** fundação da documentação (PR #1), F0 (PR #2), F1 (PR #3) e F2 (PR #4) mergeadas. F3 (anomalias e agentes) entregue na PR #5: Cost Anomaly Detection e baseline própria (mediana + MAD), correlação com CloudTrail, `LLMProvider` com o SDK `anthropic` 2.x, agentes `analyst` e `reporter` com placeholders e `secforge-finops anomalies --explain`.
+**Onde paramos:** fundação da documentação (PR #1), F0 (PR #2), F1 (PR #3), F2 (PR #4) e F3 (PR #5) mergeadas. F4 (notificações) entregue na PR #6: resumo neutro com escape por canal, notifiers console, Slack (Block Kit), Microsoft Teams (Adaptive Card no Workflows) e e-mail (SMTP sempre cifrado), `--notify` em `report`, `anomalies` e `waste`, e `secforge-finops run --daily | --weekly` com partes isoladas e resumo da execução pelo `reporter`.
 
-**Próximo passo:** F4 (notificações): notifiers console, e-mail (SMTP ou SES), Microsoft Teams (webhook do Workflows com Adaptive Card) e Slack (só mensagem), templates `jinja2` com snapshot, e `secforge-finops run --daily | --weekly` reunindo `report`, `anomalies` e `waste` pelo `pipeline.py`. Falha de um canal não derruba os outros e deixa a saída em 4. O resumo do `reporter` já existe para anomalias; para o relatório diário, montar os valores de placeholder a partir do `ReportData`.
+**Próximo passo:** F5 (MCP server): tools somente leitura da SPEC §12 (`get_cost_summary`, `get_anomalies`, `list_waste` e as demais) sobre `pipeline.py`, com o mesmo `CallBudget`, cache e perfil reader; transporte stdio; testes de que nenhuma tool escreve, aprova ou executa. Antes, conferir o SDK de MCP para Python (versão e licença) sem inventar API.
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
@@ -28,7 +28,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 | F1 — Custos | Concluída | #3 |
 | F2 — Desperdício | Concluída | #4 |
 | F3 — Anomalias e agentes | Concluída | #5 |
-| F4 — Notificações | Não iniciada | — |
+| F4 — Notificações | Concluída | #6 |
 | F5 — MCP server | Não iniciada | — |
 | F6 — Skill, onboarding e diagnóstico | Não iniciada | — |
 | F6b — Modo Claude Code | Não iniciada | — |
@@ -205,3 +205,54 @@ Chamadas pagas nesta execução: Cost Explorer 0 (cache: 0)
 CI da PR #5 ([run 51176305841](https://github.com/Cosmess/secforge-fionops/actions/runs/51176305841)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências (pip-audit, já com o `anthropic` e as dependências dele) e Varredura de segredos, todos `pass`.
 
 Não verificado: execução contra uma conta AWS real e contra a API real do LLM (sem credenciais neste ambiente; os testes nunca chamam nenhuma das duas). As respostas da AWS foram testadas com Stubber, que valida a forma contra o modelo do botocore; o pedido ao LLM foi conferido contra os tipos do SDK 2.25.0 (mypy) e o corpo HTTP gerado por ele, não contra uma resposta real do servidor.
+
+### 2026-12-22 — F4: notificações e execução agendada
+
+Entregue:
+
+- Dependência: `jinja2` 3.1.6 (runtime, BSD-3-Clause), só para o e-mail.
+- `notifiers/digest.py` (ADR-0012): `Digest` neutro em texto simples de uma linha, sem caracteres de controle nem de direção, montado a partir de `ReportData`, `AnomalyReport`, `WasteReport` e `RunReport`; contas mascaradas; `notifications.max_items` com "e mais N".
+- Canais: `console`; `slack` (`chat.postMessage`, Block Kit, escape de `&`, `<` e `>`, `unfurl` desligado, dicas para `not_in_channel`, `invalid_auth` e outros); `teams` (Adaptive Card 1.4 no webhook do Workflows, marcadores Markdown neutralizados, 2xx aceito); `email` (multipart texto + HTML com autoescape, `Auto-Submitted`, STARTTLS obrigatório ou TLS direto, login opcional).
+- `notifiers/http.py`: POST só `https://` pela biblioteca padrão, certificado verificado, sem redirecionamento, resposta limitada a 64 KiB e erros sem URL (exceção original suprimida). `notifiers/channels.py`: segredos lidos do ambiente na hora; canal sem variável fica indisponível sem impedir os outros. `deliver` isola cada canal.
+- `analysis/run.py` e `pipeline.run_pipeline`: diário (custo do mês até ontem e anomalias) e semanal (últimos 7 dias, anomalias e desperdício); falha de uma parte vira `PartFailure`; orçamento de tokens único; `agents/reporter.summarize_run` com o prompt `reporter_run.md` (versão 1) e placeholders `cost_*`, `svc[i].*`, `anomaly[i].*`, `waste[i].*`.
+- CLI: `run --daily | --weekly [--explain/--no-explain] [--notify/--no-notify] [--format md|json]` e `--notify` em `report`, `anomalies` e `waste`. Saída 1 se nenhuma parte rodou (a falha ainda é notificada), 4 se uma parte ou canal falhou, 3 com alerta. `run --help` no smoke da CI.
+- Config: `notifications.console`, `max_items`, `timeout_seconds` por canal, canal do Slack validado, e-mail com `smtp_port`, `security`, `smtp_username_env`, `smtp_password_env`, `subject_prefix` e endereços validados; `email.mode` aceita só `smtp` (SES pela interface SMTP).
+- Teste de arquitetura: `urllib`, `smtplib`, `socket` e `http` só em `notifiers/http.py` e `notifiers/email.py`.
+- Modelo de ameaças: T15. SPEC §3, §4, §8 e §11 alinhadas com a ADR-0012.
+
+Critérios de aceite da SPEC §14:
+
+- Snapshots dos templates: `tests/unit/notifiers/test_payloads.py` (Slack, Teams, e-mail em texto e HTML, console), com um nome malicioso (`<!channel>`, link Markdown, `<script>`) que sai escapado em cada canal (`test_slack_escapes_mentions_and_links`, `test_teams_breaks_markdown_links`, `test_email_html_is_autoescaped`).
+- Falha de canal isolada com código 4: `test_delivery.py::test_one_failing_channel_does_not_stop_the_others` e `test_enabled_channel_without_secret_is_unavailable_not_fatal`; de ponta a ponta, `test_run.py::test_run_channel_failure_exits_4_and_still_sends_the_rest` e `test_anomalies_cli.py::test_notify_sends_digest_and_failed_channel_exits_4`.
+- Segredos fora das mensagens de erro: `test_slack_errors_are_readable_and_never_carry_the_token`, `test_teams_accepts_202_and_rejects_errors_without_leaking_url`, `test_https_post_network_error_hides_url`, `test_email_errors_are_safe`.
+
+Evidência local (macOS, Python 3.14.7):
+
+```text
+$ .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
+All checks passed!
+97 files already formatted
+$ .venv/bin/mypy
+Success: no issues found in 94 source files
+$ .venv/bin/pytest -q
+301 passed in 25.03s
+$ .venv/bin/bandit -q -c pyproject.toml -r src; echo $?
+0
+$ uv build --wheel   # templates e prompts no pacote
+secforge_finops/notifiers/templates/email.html
+secforge_finops/notifiers/templates/email.txt
+secforge_finops/agents/prompts/reporter_run.md
+$ secforge-finops run --daily -c finops.yaml   # Slack e Teams habilitados, sem credenciais AWS nem tokens
+# FinOps AWS — resumo diário
+Gerado em 22/12/2026 21:04 (America/Sao_Paulo) · sem alertas, parcial
+## Partes que falharam
+- Acesso à AWS: nenhuma credencial AWS encontrada. ...
+notificação slack: falhou: variável de ambiente SLACK_BOT_TOKEN não definida
+notificação teams: falhou: variável de ambiente TEAMS_WEBHOOK_URL não definida
+exit=1
+$ secforge-finops run -c finops.yaml
+erro: use exatamente uma opção: --daily ou --weekly
+exit=2
+```
+
+Não verificado: envio real para um workspace do Slack, um canal do Teams e um servidor SMTP (sem tokens neste ambiente; os testes usam transportes falsos), e execução contra uma conta AWS real. O formato do Block Kit e da mensagem do Workflows segue a documentação pública das plataformas, não uma resposta real; o escape do Markdown no Teams depende do renderizador dele aceitar barra invertida.

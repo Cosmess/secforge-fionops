@@ -104,6 +104,30 @@ uv run secforge-finops anomalies --explain          # com causa provável e resu
 - **Permissões:** `ce:GetAnomalies`, `ce:GetAnomalyMonitors`, `ce:GetCostAndUsage` e `cloudtrail:LookupEvents` de [`config/iam/reader-policy.json`](config/iam/reader-policy.json).
 - **Códigos de saída:** 0 sem anomalias, 3 com anomalia acima dos mínimos, 4 parcial (Anomaly Detection ou CloudTrail indisponível), 1 erro.
 
+## Execução agendada e notificações (já disponível, a partir do código-fonte)
+
+```bash
+uv run secforge-finops run --daily                  # custo do mês até ontem + anomalias
+uv run secforge-finops run --weekly                 # últimos 7 dias + anomalias + desperdício
+uv run secforge-finops run --daily --no-notify --format json
+uv run secforge-finops anomalies --notify           # report, waste e anomalies também aceitam --notify
+```
+
+- **Cada parte é isolada:** se custos, anomalias ou desperdício falharem, as outras seguem e a mensagem lista o que falhou. Com chave do LLM, as anomalias são explicadas e o `reporter` escreve um resumo da execução inteira com placeholders ([ADR-0004](docs/adr/0004-llm-nunca-faz-conta.md)); `--no-explain` desliga.
+- **Saída:** no console, o resumo vem antes dos relatórios completos; com `--format json`, só o JSON da execução.
+- **Canais** (em `notifications`, segredos só por variável de ambiente):
+
+| Canal | Como | Precisa de |
+|---|---|---|
+| Slack | `chat.postMessage` com Block Kit | Bot com escopo `chat:write` convidado para o canal; `SLACK_BOT_TOKEN` |
+| Microsoft Teams | Adaptive Card no webhook do Workflows ("Post to a channel when a webhook request is received") | `TEAMS_WEBHOOK_URL` (a URL tem assinatura: é segredo) |
+| E-mail | HTML + texto puro por SMTP sempre cifrado (`starttls` na 587 ou `ssl` na 465); Amazon SES pela interface SMTP | `SMTP_HOST` e, com login, `SMTP_USERNAME` e `SMTP_PASSWORD` |
+| Console | Resumo em texto no `run` | Nada (`notifications.console.enabled`) |
+
+- **Segurança:** nomes vindos da AWS são escapados em cada canal (não viram menção, link nem HTML), o envio é só por `https://` sem seguir redirecionamento e as mensagens de erro nunca mostram token, URL de webhook ou senha ([ADR-0012](docs/adr/0012-notificacoes-por-resumo-neutro.md)). Notificações são só informativas: aprovar pelo Slack chega na F8.
+- **Códigos de saída do `run`:** 0 sem alertas, 3 com anomalia ou achado acima dos mínimos, 4 se alguma parte ou canal falhou, 1 se nenhuma parte rodou (por exemplo, sem credenciais AWS; a falha ainda é notificada).
+- **Agendar:** uma linha de cron como `0 9 * * * secforge-finops run --daily` já funciona; o `init` da F6 vai gerar cron, systemd timer e Agendador do Windows.
+
 ## Começo rápido (quando a `v0.1.0` sair)
 
 ```bash

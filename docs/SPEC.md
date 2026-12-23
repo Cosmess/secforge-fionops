@@ -64,8 +64,8 @@ Importante: o bot do Slack só responde aos botões enquanto o processo `slack-l
 | MCP server | SDK oficial `mcp` (FastMCP), transporte stdio |
 | Slack | `slack_bolt` em **Socket Mode** (sem endpoint público) |
 | Teams | Webhook do **Workflows (Power Automate)** com Adaptive Card — só notificação |
-| E-mail | SMTP (`smtplib`) ou Amazon SES, configurável |
-| Templates | `jinja2` (Markdown, HTML de e-mail, Adaptive Card JSON) |
+| E-mail | SMTP (`smtplib`) sempre cifrado (STARTTLS ou TLS direto); Amazon SES pela interface SMTP dele (ADR-0012) |
+| Templates | `jinja2` para o e-mail (HTML com autoescape e texto puro); Block Kit e Adaptive Card montados como dicionário (ADR-0012) |
 | Testes | `pytest`, `botocore.stub.Stubber` (Cost Explorer & cia.), `moto` (EC2/EBS/ELB), `syrupy` para snapshots de relatório |
 | Qualidade/segurança | `ruff`, `mypy --strict`, `bandit`, `pip-audit`, `gitleaks`, `semgrep` |
 
@@ -174,8 +174,9 @@ secforge-finops/
 │   │   ├── approvals.py           # estado, TTL, hash do plano, quem aprovou
 │   │   └── executor.py            # assume role executor c/ session policy restrita
 │   ├── notifiers/
-│   │   ├── base.py  console.py  slack.py  teams.py  email.py
-│   │   └── templates/             # jinja2: report.md, report.html, teams_card.json
+│   │   ├── base.py  digest.py  channels.py  http.py
+│   │   ├── console.py  slack.py  teams.py  email.py
+│   │   └── templates/             # jinja2: email.html, email.txt
 │   ├── audit/
 │   │   └── log.py                 # JSONL append-only, hash encadeado
 │   ├── mcp_server/
@@ -363,7 +364,10 @@ approvers:
 notifications:
   slack:  { enabled: false, channel: "#finops", bot_token_env: SLACK_BOT_TOKEN, app_token_env: SLACK_APP_TOKEN }
   teams:  { enabled: false, webhook_url_env: TEAMS_WEBHOOK_URL }
-  email:  { enabled: false, mode: smtp, to: [], from: "", smtp_host_env: SMTP_HOST }
+  email:  { enabled: false, mode: smtp, to: [], from: "", smtp_host_env: SMTP_HOST, smtp_port: 587,
+            security: starttls, smtp_username_env: SMTP_USERNAME, smtp_password_env: SMTP_PASSWORD }
+  console: { enabled: true }
+  max_items: 5
 llm:
   provider: anthropic
   model_env: SECFORGE_FINOPS_LLM_MODEL
@@ -414,9 +418,10 @@ Regras de prompt: prompts em `agents/prompts/*.md` versionados; saída sempre JS
 
 ## 11. Notificações
 
-- **Slack**: Block Kit. Relatório resumido + botão "Ver detalhes". Para cada `ActionPlan`: botões `Aprovar` / `Recusar` com `plan_id` no `value`; o handler valida aprovador, TTL e `plan_hash`. Socket Mode ⇒ não precisa de URL pública, mas exige o processo `slack-listen` rodando (ver §0). Se o listener não estiver ativo, a mensagem deve mostrar também o comando CLI de aprovação.
+- **Slack**: Block Kit. Relatório resumido (o botão "Ver detalhes" fica para quando houver relatório hospedado; ADR-0012). Para cada `ActionPlan`: botões `Aprovar` / `Recusar` com `plan_id` no `value`; o handler valida aprovador, TTL e `plan_hash`. Socket Mode ⇒ não precisa de URL pública, mas exige o processo `slack-listen` rodando (ver §0). Se o listener não estiver ativo, a mensagem deve mostrar também o comando CLI de aprovação.
 - **Teams**: POST no webhook do Workflows com Adaptive Card (template `teams_card.json`). Apenas informativo; inclua o comando CLI de aprovação no card.
 - **E-mail**: HTML + texto puro. Informativo.
+- `run --daily` cobre custo do mês e anomalias; `run --weekly`, últimos 7 dias, anomalias e desperdício (ADR-0012).
 - Todas as notificações respeitam `--notify` e a config; falha em um canal não derruba os outros (registrar, seguir e sair com código 4).
 
 ---
