@@ -1,14 +1,16 @@
 # SecForge FinOps
 
+**Português** · [English](README.en.md) · [中文](README.zh-CN.md) · [Русский](README.ru.md)
+
 **Entenda a fatura da AWS, encontre desperdício e corrija com aprovação humana.**
 
 Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família SecForge. Ele gera relatórios de custo, detecta e explica anomalias, encontra recursos desperdiçados e propõe correções que só são executadas depois que uma pessoa aprova.
 
 [![License: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** em construção. Todo o escopo da `v0.1.0` (somente leitura: custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code) e da `v0.2.0` (remediação pela CLI e aprovação pelo Slack) está no código; falta o teste do operador numa conta real antes de marcar as versões. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada funciona até constar lá como concluído.
+> **Status:** pré-lançamento. Todo o escopo da `v0.1.0` (somente leitura: custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code) e da `v0.2.0` (remediação pela CLI e aprovação pelo Slack) está no código; falta o teste do operador numa conta real ([roteiro](docs/checklist-teste.md)) antes de marcar as versões. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md).
 
-## O que ele vai fazer
+## O que ele faz
 
 | Você quer | Como |
 |---|---|
@@ -17,7 +19,7 @@ Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família S
 | Achar dinheiro parado | `secforge-finops waste`: volumes soltos, snapshots antigos, IPs sem uso, instâncias ociosas, NAT e load balancers parados, recomendações do Compute Optimizer e do Cost Optimization Hub |
 | Receber isso sem pedir | `secforge-finops run --daily` agendado, com envio para Slack, Microsoft Teams e e-mail |
 | Perguntar ao Claude sobre a fatura | MCP server, skill `finops-aws` ou modo Claude Code, com dados reais e sem poder de escrita |
-| Corrigir o desperdício (`v0.2.0`) | Planos com dry-run, aprovação pela CLI ou pelo Slack e execução com uma identidade separada e restrita |
+| Corrigir o desperdício | Planos com dry-run, aprovação pela CLI ou pelo Slack e execução com uma identidade separada e restrita |
 
 ## Como opera
 
@@ -41,7 +43,7 @@ Um núcleo determinístico com várias portas. O relatório diário não depende
 - **Sua conta, suas regras.** Nada cria monitors, budgets ou compras de Savings Plans, nem ativa opt-ins.
 - **Custo da própria ferramenta sob controle.** Chamadas pagas da Cost Explorer e do CloudWatch têm limite por execução e cache.
 
-## Instalação e diagnóstico (já disponível, a partir do código-fonte)
+## Instalação e diagnóstico
 
 ```bash
 uv tool install git+https://github.com/Cosmess/secforge-fionops   # ou, no clone: uv tool install .
@@ -56,7 +58,7 @@ secforge-finops report
 - **`doctor`** só lê. Para cada item mostra `[ok]`, `[aviso]`, `[falha]` ou `[pulado]` e como resolver: Cost Explorer ativo, monitor do Cost Anomaly Detection, opt-in do Compute Optimizer e do Cost Optimization Hub, tags de alocação de custo, as permissões de inventário, a role reader em cada conta de `aws.accounts`, a chave de proteção igual na config e na role executor, e as variáveis dos canais e do LLM. Não ativa opt-in nem cria monitor ([ADR-0014](docs/adr/0014-onboarding-local-e-doctor-so-leitura.md)). Faz até três chamadas pagas à Cost Explorer, em cache. Sai com 1 se houver falha; `--format json` para automação.
 - **Organizations:** rode pela conta de gerenciamento ou por uma com acesso delegado ao Billing para ver todas as contas.
 
-## Relatório de custos (já disponível, a partir do código-fonte)
+## Relatório de custos
 
 ```bash
 git clone https://github.com/Cosmess/secforge-fionops.git && cd secforge-fionops
@@ -75,7 +77,7 @@ uv run secforge-finops report --period 7d --by tag:team --format json
 - **Saída:** o Markdown mascara IDs de conta (`****1234`); o JSON traz valores com precisão total, como texto.
 - **Códigos de saída:** 0 ok, 1 erro (credencial, permissão, limite de chamadas), 2 uso incorreto.
 
-## Desperdício (já disponível, a partir do código-fonte)
+## Desperdício
 
 ```bash
 uv run secforge-finops waste                        # todas as contas e regiões da configuração
@@ -83,7 +85,7 @@ uv run secforge-finops waste --min-savings 50       # só achados de US$ 50/mês
 uv run secforge-finops waste --format json          # para automação
 ```
 
-Somente leitura: a varredura não altera nada na conta. Cada achado diz se é **acionável** (candidato a um playbook de [remediação](#remediação-já-disponível-a-partir-do-código-fonte)) ou por que não é. O `waste` salva o inventário em `~/.secforge-finops/findings/latest.json`, de onde saem os planos.
+Somente leitura: a varredura não altera nada na conta. Cada achado diz se é **acionável** (candidato a um playbook de [remediação](#remediação)) ou por que não é. O `waste` salva o inventário em `~/.secforge-finops/findings/latest.json`, de onde saem os planos.
 
 | Achado | Critério | Não acionável quando |
 |---|---|---|
@@ -101,7 +103,7 @@ Somente leitura: a varredura não altera nada na conta. Cada achado diz se é **
 - **Permissões:** as ações de inventário do `reader-policy.json` que o `init` grava em `~/.secforge-finops/iam/` (no repositório: [`src/secforge_finops/iam/`](src/secforge_finops/iam/)). Com `aws.accounts`, cada conta-membro é lida pela role reader; uma conta inacessível vira aviso, não erro.
 - **Códigos de saída:** 0 sem achados, 3 com achados acima do mínimo, 4 varredura parcial (conta inacessível ou scanner que falhou), 1 erro.
 
-## Anomalias (já disponível, a partir do código-fonte)
+## Anomalias
 
 ```bash
 uv run secforge-finops anomalies                    # últimos 30 dias, sem LLM
@@ -119,7 +121,7 @@ uv run secforge-finops anomalies --explain          # com causa provável e resu
 - **Permissões:** `ce:GetAnomalies`, `ce:GetAnomalyMonitors`, `ce:GetCostAndUsage` e `cloudtrail:LookupEvents` do `reader-policy.json` que o `init` grava em `~/.secforge-finops/iam/` (no repositório: [`src/secforge_finops/iam/`](src/secforge_finops/iam/)).
 - **Códigos de saída:** 0 sem anomalias, 3 com anomalia acima dos mínimos, 4 parcial (Anomaly Detection ou CloudTrail indisponível), 1 erro.
 
-## Execução agendada e notificações (já disponível, a partir do código-fonte)
+## Execução agendada e notificações
 
 ```bash
 uv run secforge-finops run --daily                  # custo do mês até ontem + anomalias
@@ -139,11 +141,11 @@ uv run secforge-finops anomalies --notify           # report, waste e anomalies 
 | E-mail | HTML + texto puro por SMTP sempre cifrado (`starttls` na 587 ou `ssl` na 465); Amazon SES pela interface SMTP | `SMTP_HOST` e, com login, `SMTP_USERNAME` e `SMTP_PASSWORD` |
 | Console | Resumo em texto no `run` | Nada (`notifications.console.enabled`) |
 
-- **Segurança:** nomes vindos da AWS são escapados em cada canal (não viram menção, link nem HTML), o envio é só por `https://` sem seguir redirecionamento e as mensagens de erro nunca mostram token, URL de webhook ou senha ([ADR-0012](docs/adr/0012-notificacoes-por-resumo-neutro.md)). Notificações são só informativas: aprovar pelo Slack chega na F8.
+- **Segurança:** nomes vindos da AWS são escapados em cada canal (não viram menção, link nem HTML), o envio é só por `https://` sem seguir redirecionamento e as mensagens de erro nunca mostram token, URL de webhook ou senha ([ADR-0012](docs/adr/0012-notificacoes-por-resumo-neutro.md)). As notificações são informativas; os planos de remediação têm mensagem própria com botões (ver [Remediação](#remediação)).
 - **Códigos de saída do `run`:** 0 sem alertas, 3 com anomalia ou achado acima dos mínimos, 4 se alguma parte ou canal falhou, 1 se nenhuma parte rodou (por exemplo, sem credenciais AWS; a falha ainda é notificada).
 - **Agendar:** o `init` imprime as linhas de cron, systemd timer e Agendador do Windows; detalhes (credencial que não expira, segredos no ambiente do agendador, códigos 3 e 4 como sucesso) em [`docs/agendamento.md`](docs/agendamento.md).
 
-## Remediação (já disponível, a partir do código-fonte)
+## Remediação
 
 Corrige o desperdício com aprovação humana. Desligada por padrão: exige `remediation.enabled: true`, a role executor criada com `ExternalId` e o mesmo valor em `SECFORGE_FINOPS_EXECUTOR_EXTERNAL_ID`. Guia completo em [docs/remediacao.md](docs/remediacao.md).
 
@@ -169,7 +171,7 @@ secforge-finops audit verify
 - **Slack:** `plan --notify` (e o `run --weekly`) manda cada plano novo com botões Aprovar/Recusar; `secforge-finops slack-listen` (Socket Mode, sem URL pública) atende os cliques só de `approvers.slack_user_ids`, com o hash do plano no botão. Por padrão o Slack só aprova; a execução fica no terminal ([ADR-0017](docs/adr/0017-aprovacao-pelo-slack-em-socket-mode.md); app pelo [manifest](docs/slack/app-manifest.yaml)).
 - **Auditoria:** cada plano, aprovação, recusa e execução numa linha de `~/.secforge-finops/audit/audit.jsonl` com hash encadeado ([ADR-0016](docs/adr/0016-remediacao-deterministica-presa-ao-plano.md)).
 
-## MCP server para o Claude (já disponível, a partir do código-fonte)
+## MCP server para o Claude
 
 Conversa sobre custos no Claude Code ou no Claude Desktop com os dados reais da conta, só leitura.
 
@@ -217,7 +219,7 @@ mkdir -p ~/.claude/skills && cp -R skills/finops-aws ~/.claude/skills/
 
 Ela só usa as tools do MCP server; sem ele configurado, não tem de onde tirar dados. Um teste garante que a skill não cita tool que não existe.
 
-## Modo Claude Code (já disponível, a partir do código-fonte)
+## Modo Claude Code
 
 O Claude Code vira o operador da investigação: agente `finops-analyst`, comandos `/custos`, `/anomalia`, `/desperdicio` e `/plano`, a skill `finops-aws`, o MCP server e o hook `finops-guard`.
 
