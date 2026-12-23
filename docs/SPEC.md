@@ -437,7 +437,7 @@ Tools expostas (todas somente leitura, usando o cache e o perfil reader):
 - `propose_remediation(finding_id)` → cria `ActionPlan` pendente e devolve o `plan_id` + comando para aprovar. **Não existe tool de aprovar nem de executar no MCP.** Disponível só quando `remediation.enabled: true`.
 - `get_plan_status(plan_id)`
 
-Respeitar os mesmos limites de chamadas pagas. Documentar no README a config do Claude Code / Claude Desktop (`command: uv`, `args: [run, secforge-finops, mcp]`, ou `secforge-finops mcp` se instalado com `uv tool install`).
+Respeitar os mesmos limites de chamadas pagas (no MCP, por sessão do servidor; ADR-0013). `propose_remediation` e `get_plan_status` entram na F7, com os planos. Documentar no README a config do Claude Code / Claude Desktop (`command: uv`, `args: [run, secforge-finops, mcp]`, ou `secforge-finops mcp` se instalado com `uv tool install`).
 
 ---
 

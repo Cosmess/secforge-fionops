@@ -8,9 +8,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-22
 
-**Onde paramos:** fundação da documentação (PR #1), F0 (PR #2), F1 (PR #3), F2 (PR #4) e F3 (PR #5) mergeadas. F4 (notificações) entregue na PR #6: resumo neutro com escape por canal, notifiers console, Slack (Block Kit), Microsoft Teams (Adaptive Card no Workflows) e e-mail (SMTP sempre cifrado), `--notify` em `report`, `anomalies` e `waste`, e `secforge-finops run --daily | --weekly` com partes isoladas e resumo da execução pelo `reporter`.
+**Onde paramos:** fundação da documentação (PR #1) e F0 a F4 (PRs #2 a #6) mergeadas. F5 (MCP server) entregue na PR #7: `secforge-finops mcp` (stdio, SDK `mcp` 1.30.0) com `get_cost_summary`, `get_anomalies`, `list_waste` e `get_recommendations`, todas de leitura, orçamento de chamadas pagas por sessão e IDs de conta mascarados.
 
-**Próximo passo:** F5 (MCP server): tools somente leitura da SPEC §12 (`get_cost_summary`, `get_anomalies`, `list_waste` e as demais) sobre `pipeline.py`, com o mesmo `CallBudget`, cache e perfil reader; transporte stdio; testes de que nenhuma tool escreve, aprova ou executa. Antes, conferir o SDK de MCP para Python (versão e licença) sem inventar API.
+**Próximo passo:** F6 (skill, onboarding e diagnóstico): skill `finops-aws` que só cita as quatro tools existentes, `secforge-finops init` (gera `finops.yaml` e a linha de agendamento), `secforge-finops doctor` (credencial, região, opt-ins, monitors, permissões e chave de proteção), templates IAM (JSON, CloudFormation, Terraform, StackSet) e docs de agendamento (cron, systemd timer, Agendador do Windows).
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
@@ -29,7 +29,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 | F2 — Desperdício | Concluída | #4 |
 | F3 — Anomalias e agentes | Concluída | #5 |
 | F4 — Notificações | Concluída | #6 |
-| F5 — MCP server | Não iniciada | — |
+| F5 — MCP server | Concluída | #7 |
 | F6 — Skill, onboarding e diagnóstico | Não iniciada | — |
 | F6b — Modo Claude Code | Não iniciada | — |
 | F7 — Remediação pela CLI | Não iniciada | — |
@@ -258,3 +258,40 @@ exit=2
 CI da PR #6 ([run 51204482482](https://github.com/Cosmess/secforge-fionops/actions/runs/51204482482)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências (pip-audit, já com o `jinja2`) e Varredura de segredos, todos `pass`.
 
 Não verificado: envio real para um workspace do Slack, um canal do Teams e um servidor SMTP (sem tokens neste ambiente; os testes usam transportes falsos), e execução contra uma conta AWS real. O formato do Block Kit e da mensagem do Workflows segue a documentação pública das plataformas, não uma resposta real; o escape do Markdown no Teams depende do renderizador dele aceitar barra invertida.
+
+### 2026-12-22 — F5: MCP server
+
+Entregue:
+
+- Dependência: `mcp` 1.30.0 (runtime, MIT). Traz `starlette`, `uvicorn`, `httpx`, `pydantic-settings`, `jsonschema` e outras, todas MIT, BSD-3-Clause ou Apache-2.0 (conferido nos metadados instalados).
+- `mcp_server/server.py` (ADR-0013): `FastMCP` por stdio com `get_cost_summary(period, group_by)`, `get_anomalies(days, explain)`, `list_waste(min_savings_usd)` e `get_recommendations(source)`; todas com `readOnlyHint`, sem `destructiveHint`; argumentos validados por esquema; trabalho numa thread; erros como erro de tool; instruções do servidor.
+- `mcp_server/service.py`: núcleo sem o SDK; `CallBudget` único da sessão; uma tool por vez; sessão AWS aberta na primeira tool; resultado com Markdown e JSON, IDs de conta mascarados (inclusive em ARNs, sem tocar em valores decimais) e corte acima de 200 mil caracteres.
+- `pipeline.recommendations_report` e `run_waste_scan(compute_optimizer=, hub=)`: só a fonte pedida, sem os scanners de inventário; Savings Plans separados do Hub pelo `actionType`.
+- CLI `secforge-finops mcp [--config]`, com o SDK carregado só nesse comando; `mcp --help` no smoke da CI.
+- Testes de arquitetura: o SDK `mcp` só em `mcp_server/`; `mcp_server/` não importa `remediation/`.
+- Modelo de ameaças: T16. README com a configuração do Claude Code e do Claude Desktop.
+- Fora desta fase, como a SPEC prevê: `propose_remediation` e `get_plan_status` (F7, com os planos).
+
+Critérios de aceite da SPEC §14:
+
+- Teste de contrato das tools: `tests/unit/test_mcp.py::test_only_read_only_tools_are_exposed` (nomes exatos, anotações e esquemas), `test_invalid_arguments_are_refused_before_any_work`, `test_service_errors_become_tool_errors_with_actionable_text`, `test_budget_is_shared_across_tool_calls`; de ponta a ponta pelo processo real, `test_stdio_server_end_to_end` (handshake, lista de tools e erro sem credenciais).
+- Nenhuma tool de escrita: o mesmo teste de contrato recusa nomes com `approve`, `execute`, `delete`, `stop`, `release`, `write`, `create` ou `modify`, e `test_mcp_server_never_reaches_remediation` impede o import do executor.
+
+Evidência local (macOS, Python 3.14.7):
+
+```text
+$ .venv/bin/ruff check src tests && .venv/bin/ruff format --check src tests
+All checks passed!
+100 files already formatted
+$ .venv/bin/mypy
+Success: no issues found in 97 source files
+$ .venv/bin/pytest -q
+313 passed in 25.33s
+$ .venv/bin/bandit -q -c pyproject.toml -r src; echo $?
+0
+$ secforge-finops mcp --config /nao/existe.yaml; echo $?
+configuração não encontrada em /nao/existe.yaml. Copie config/finops.example.yaml ou rode `secforge-finops init` (F6).
+1
+```
+
+Não verificado: uso dentro do Claude Code e do Claude Desktop de verdade (o teste por stdio usa o cliente do próprio SDK) e respostas de uma conta AWS real.

@@ -48,7 +48,7 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F5 — MCP server
 
-- [ ] Tools somente leitura da SPEC §12, com o mesmo orçamento de chamadas
+- [x] Tools somente leitura da SPEC §12, com o mesmo orçamento de chamadas (`propose_remediation` e `get_plan_status` ficam na F7)
 
 ### F6 — Skill, onboarding e diagnóstico
 

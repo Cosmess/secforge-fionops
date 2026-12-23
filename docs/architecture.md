@@ -68,6 +68,10 @@ flowchart TB
 
 `run --daily` faz custo do mês e anomalias; `run --weekly`, últimos 7 dias, anomalias e desperdício. Cada parte roda isolada em `pipeline.run_pipeline`, e o orçamento de tokens do LLM é um só para a execução.
 
+## MCP server
+
+`secforge-finops mcp` sobe o `FastMCP` por stdio. As quatro tools de leitura (`mcp_server/server.py`) delegam a `mcp_server/service.py`, que chama `pipeline.py` com um `CallBudget` único da sessão, uma tool por vez, e mascara IDs de conta no resultado (Markdown + JSON). O SDK `mcp` só é importado nesse comando (ADR-0013).
+
 ## Fluxo de `anomalies --explain`
 
 1. `collectors/anomalies.py` lista os monitors do Cost Anomaly Detection; sem monitor, avisa e segue só com a baseline. Com monitor, busca as anomalias da janela.
