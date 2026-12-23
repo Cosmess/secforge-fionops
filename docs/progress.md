@@ -8,9 +8,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-22
 
-**Onde paramos:** fundação da documentação (PR #1) e F0 a F5 (PRs #2 a #7) mergeadas. F6 (skill, onboarding e diagnóstico) entregue na PR #8: `secforge-finops init` (grava `finops.yaml` 0600, templates IAM e linhas de agendamento, sem tocar a AWS), `secforge-finops doctor` (só leitura), templates IAM no pacote (`secforge_finops/iam/`), skill `finops-aws` em `skills/` e `docs/agendamento.md`.
+**Onde paramos:** fundação da documentação (PR #1) e F0 a F6 (PRs #2 a #8) mergeadas. F6b (modo Claude Code) entregue na PR #9: agente `finops-analyst`, comandos `/custos`, `/anomalia`, `/desperdicio`, `/plano`, hook `finops-guard` com suíte de 162 casos e `install-claude.sh`. Com isso o Bloco A (`v0.1.0`, somente leitura) está completo no código; falta o teste do operador no Claude Code de verdade e numa conta AWS real antes de marcar a versão.
 
-**Próximo passo:** F6b (modo Claude Code): agente `finops-analyst` e comandos `/custos`, `/anomalia`, `/desperdicio`, `/plano`; hook `finops-guard` (só stdlib) com suíte de testes, incluindo tentativas de contorno; `install-claude.sh` idempotente que mescla o hook sem apagar um `PreToolUse` existente.
+**Próximo passo:** F7 (remediação pela CLI, Bloco B): playbooks com precondições (SPEC §5.1), planner, guards, approvals com `plan_hash` e TTL, executor com session policy restrita ao ARN, auditoria JSONL encadeada, `plan/approve/reject/execute` na CLI e `propose_remediation`/`get_plan_status` no MCP. Ao entregar, atualizar `/plano` e a skill para usar `propose_remediation` e acrescentar casos ao `finops-guard-test` se surgir comando novo.
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
@@ -31,7 +31,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 | F4 — Notificações | Concluída | #6 |
 | F5 — MCP server | Concluída | #7 |
 | F6 — Skill, onboarding e diagnóstico | Concluída | #8 |
-| F6b — Modo Claude Code | Não iniciada | — |
+| F6b — Modo Claude Code | Concluída | #9 |
 | F7 — Remediação pela CLI | Não iniciada | — |
 | F8 — Aprovação pelo Slack | Não iniciada | — |
 
@@ -350,4 +350,52 @@ $ secforge-finops doctor; echo $?   # sem credenciais AWS
 CI da PR #8 ([run 51211480754](https://github.com/Cosmess/secforge-fionops/actions/runs/51211480754)): Testes (Python 3.12) e (Python 3.14), com `init --help` e `doctor --help` no smoke, Auditoria de dependências e Varredura de segredos, todos `pass`.
 
 Não verificado: o módulo Terraform (sem `terraform` neste ambiente; só os testes de texto), deploy real do CloudFormation/StackSet, o `doctor` contra uma conta AWS real e a skill carregada no Claude Code de verdade.
+
+### 2026-12-22 — F6b: modo Claude Code
+
+Entregue:
+
+- `claude/hooks/finops-guard` (ADR-0015): hook `PreToolUse` só com stdlib (Python 3.9+), sem importar o pacote. Responde `deny` ou `ask` em `hookSpecificOutput` (formato conferido na documentação de hooks do Claude Code em 2026-12-22) e, sem objeção, nada; nunca `allow`. Allowlist de leitura para a AWS CLI; nega `assume-role`, leituras que devolvem segredo, `--cli-input-json/yaml`, `--generate-cli-skeleton`, SDK com verbo de escrita, IaC (`terraform/tofu apply|destroy`, `cdk deploy`, `pulumi up`, `sam deploy`…), `secforge-finops approve`/`execute --execute`, import da remediação, arquivos de credencial (`~/.aws/credentials`, caches de SSO e CLI, `.env`) e listagem do ambiente. Pergunta antes de Cost Explorer e `GetMetricData` pela CLI, `--endpoint-url` e profile ou região fora de `guard.json`. Normaliza `;`, `&&`, `||`, `|`, `&`, quebra de linha, `$(...)`, crases, `<(...)`, `<<<`, heredoc, `bash -c`, `eval`, `env`/`env -S`, `xargs`, `find -exec`, `sudo`/`timeout`/`nohup`/`command`/`exec`…, `uv run`/`uvx`/`pipx run`/`npx`, `python -m awscli`, `docker run amazon/aws-cli`, caminho absoluto, `\aws`, maiúsculas e opções globais em qualquer posição. O que não dá para analisar é negado. `deny`/`ask` vão para `guard.log` (0600, segredos redigidos).
+- `claude/hooks/finops-guard-test`: 162 casos pelo hook real (stdin → stdout), inclusive as tentativas de contorno da SPEC §14, entrada inválida e o log.
+- `claude/agents/finops-analyst.md` (só as quatro tools do MCP) e `claude/commands/{custos,anomalia,desperdicio,plano}.md`, instalados como skills pessoais com `disable-model-invocation: true`. `/plano` explica que os planos chegam na `v0.2.0` e nunca aprova.
+- `install-claude.sh`: copia tudo para `~/.claude` (ou `--claude-dir`), backup `.bak-<data>` só do que muda, mescla o hook em `settings.json` num grupo próprio (matcher `Bash|Read|Grep|Glob`) sem tocar nos outros `PreToolUse` e sem sobrescrever arquivo inválido, grava `guard.json` com `secforge-finops config guard`, registra o MCP só se `claude mcp get` falhar, roda a suíte no fim e tem `--uninstall`.
+- `secforge-finops config guard`: profiles e regiões da config (mais `us-east-1`) em JSON.
+- `NOTICE` (Apache-2.0) para quem reaproveitar o guard. Ruff e mypy cobrem os scripts sem extensão; CI com a suíte do guard e `shellcheck`.
+
+Critérios de aceite da SPEC §14 (F6b):
+
+- Suíte do guard verde com as tentativas de contorno: `bash -c`, `$(...)`, caminho absoluto, opções globais antes do serviço, `--cli-input-json` e mais (`finops-guard-test`, 162/162; `tests/unit/test_claude_mode.py::TestGuard::test_suite_passes`).
+- Instalador idempotente: `test_installer_merges_and_is_idempotent` (segunda execução sem backup, sem cópia, sem hook duplicado e sem novo `mcp add`).
+- Hook mesclado sem apagar um `PreToolUse` existente: o mesmo teste mantém o `bb-guard` intacto; `test_uninstall_keeps_other_hooks`; `test_invalid_settings_are_never_overwritten`.
+
+Evidência local (macOS, Python 3.14.7):
+
+```text
+$ .venv/bin/ruff check src tests claude && .venv/bin/ruff format --check src tests claude
+All checks passed!
+115 files already formatted
+$ .venv/bin/mypy && .venv/bin/mypy --strict claude/hooks/finops-guard-test
+Success: no issues found in 106 source files
+Success: no issues found in 1 source file
+$ .venv/bin/pytest -q
+384 passed in 76.83s (0:01:16)
+$ .venv/bin/bandit -q -c pyproject.toml -r src; echo $?
+0
+$ python3 claude/hooks/finops-guard-test          # também com o /usr/bin/python3 3.9.6 do macOS
+finops-guard: 162/162 casos ok
+$ shellcheck install-claude.sh; echo $?             # ShellCheck 0.12.0, venv descartável
+0
+$ ./install-claude.sh --claude-dir …/claude --no-mcp   # settings.json com um bb-guard
+  backup       …/settings.json.bak-20261222-215839
+  hook mesclado …/settings.json (outros hooks PreToolUse mantidos: 1)
+  gravado      …/state/guard.json
+finops-guard: 162/162 casos ok
+$ ./install-claude.sh --claude-dir …/claude --no-mcp   # de novo: tudo "sem mudança"
+$ claude mcp get nao-existe-xyz; echo $?            # Claude Code 2.1.326
+1
+```
+
+CI da PR #9 ([run 51214829703](https://github.com/Cosmess/secforge-fionops/actions/runs/51214829703)): Testes (Python 3.12) e (Python 3.14), com a suíte do guard, `shellcheck` do instalador e ruff/mypy nos scripts, Auditoria de dependências e Varredura de segredos, todos `pass`.
+
+Não verificado: o hook dentro de uma sessão real do Claude Code (o formato segue a documentação; os testes chamam o script como o Claude Code chama, por stdin), o registro real do MCP pelo instalador (os testes usam um `claude` falso) e o código de saída de `claude mcp get` para um servidor existente (só o de ausente foi observado).
 

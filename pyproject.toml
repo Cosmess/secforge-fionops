@@ -59,12 +59,14 @@ dev = [
 packages = ["src/secforge_finops"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/secforge_finops", "tests", "skills", "config/finops.example.yaml", "README.md", "LICENSE"]
+include = ["src/secforge_finops", "tests", "skills", "claude", "install-claude.sh", "config/finops.example.yaml", "README.md", "LICENSE", "NOTICE"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
+# Hook do modo Claude Code: scripts sem extensão, só stdlib (SPEC §13.1).
+extend-include = ["claude/hooks/finops-guard", "claude/hooks/finops-guard-test"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "S", "SIM", "RUF", "PT", "N", "C4", "PL"]
@@ -72,11 +74,14 @@ ignore = ["PLR0911", "PLR0913", "PLR0917", "PLR2004"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "PLR2004", "S105", "S106"]
+# O guard é um analisador de comandos: muitas regras num lugar só, de propósito.
+"claude/hooks/finops-guard" = ["PLR0912", "PLR0915", "S105"]
+"claude/hooks/finops-guard-test" = ["E501", "S105"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "claude/hooks/finops-guard"]  # a suíte do guard: mypy à parte (ambos viram __main__)
 plugins = ["pydantic.mypy"]
 
 [tool.pydantic-mypy]

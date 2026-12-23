@@ -1,0 +1,713 @@
+#!/usr/bin/env python3
+"""finops-guard: hook PreToolUse do Claude Code para o modo FinOps (SPEC §13.1, ADR-0015).
+
+O modelo decide o que quer fazer; o guard decide o que pode rodar. Só biblioteca
+padrão e sem importar `secforge_finops`, para ser copiado para outros projetos.
+
+Entrada: o JSON do hook no stdin (`tool_name`, `tool_input`). Saída:
+- `deny` ou `ask` em `hookSpecificOutput`, com o motivo, e código 0;
+- nada, quando não há objeção: o fluxo normal de permissões do Claude Code segue.
+O guard nunca responde `allow`; ele só restringe.
+
+Licença: Apache-2.0 (projeto SecForge FinOps).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import sys
+import time
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+
+VERSION = "1"
+MAX_DEPTH = 8
+
+DENY = "deny"
+ASK = "ask"
+RANK = {None: 0, ASK: 1, DENY: 2}
+
+# Operações da AWS CLI que passam: só leitura.
+READ_PREFIXES = ("describe-", "get-", "list-", "lookup-", "search-")
+READ_EXTRA = {("sts", "get-caller-identity"), ("s3", "ls")}
+# Leitura que devolve segredo ou credencial: nega mesmo com prefixo de leitura.
+CREDENTIAL_OPS = {
+    ("sts", "get-session-token"),
+    ("sts", "get-federation-token"),
+    ("sso", "get-role-credentials"),
+    ("ecr", "get-login-password"),
+    ("ecr", "get-authorization-token"),
+    ("ecr-public", "get-login-password"),
+    ("ecr-public", "get-authorization-token"),
+    ("codeartifact", "get-authorization-token"),
+    ("eks", "get-token"),
+    ("secretsmanager", "get-secret-value"),
+    ("secretsmanager", "batch-get-secret-value"),
+    ("ec2", "get-password-data"),
+    ("cognito-identity", "get-credentials-for-identity"),
+    ("cognito-identity", "get-open-id-token"),
+    ("cognito-identity", "get-open-id-token-for-developer-identity"),
+    ("redshift", "get-cluster-credentials"),
+    ("redshift", "get-cluster-credentials-with-iam"),
+    ("redshift-serverless", "get-credentials"),
+    ("lightsail", "get-instance-access-details"),
+}
+# Chamadas pagas: perguntar e sugerir o MCP, que tem cache e orçamento.
+PAID_OPS = {
+    ("cloudwatch", "get-metric-data"),
+    ("cloudwatch", "get-metric-statistics"),
+    ("cloudwatch", "get-metric-widget-image"),
+}
+CONFIGURE_READ = {"list", "list-profiles"}
+
+# Opções globais da AWS CLI: com valor e sem valor.
+GLOBAL_WITH_VALUE = {
+    "--region",
+    "--profile",
+    "--output",
+    "--endpoint-url",
+    "--query",
+    "--color",
+    "--ca-bundle",
+    "--cli-read-timeout",
+    "--cli-connect-timeout",
+    "--cli-binary-format",
+}
+GLOBAL_FLAGS = {
+    "--debug",
+    "--no-verify-ssl",
+    "--no-paginate",
+    "--no-sign-request",
+    "--no-cli-pager",
+    "--cli-auto-prompt",
+    "--no-cli-auto-prompt",
+    "--version",
+}
+BYPASS_OPTIONS = ("--cli-input-json", "--cli-input-yaml", "--generate-cli-skeleton")
+
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "ash", "mksh"}
+RESERVED = {
+    "if",
+    "then",
+    "else",
+    "elif",
+    "fi",
+    "do",
+    "done",
+    "while",
+    "until",
+    "!",
+    "{",
+    "}",
+    "time",
+}
+# Envoltórios: (opções que levam valor). O comando real vem depois deles.
+WRAPPERS: dict[str, set[str]] = {
+    "command": set(),
+    "builtin": set(),
+    "exec": {"-a"},
+    "nohup": set(),
+    "time": set(),
+    "nice": {"-n", "--adjustment"},
+    "ionice": {"-c", "-n", "-p"},
+    "timeout": {"-s", "--signal", "-k", "--kill-after"},
+    "stdbuf": {"-i", "-o", "-e"},
+    "sudo": {"-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U", "--user", "--group"},
+    "doas": {"-u", "-C"},
+    "chronic": set(),
+    "caffeinate": {"-t", "-w"},
+    "xargs": {"-I", "-L", "-n", "-P", "-s", "-d", "-E", "-a", "--max-args", "--delimiter"},
+    "watch": {"-n", "--interval", "-d"},
+    "unbuffer": set(),
+    "script": {"-c"},
+}
+TOOL_RUNNERS: dict[tuple[str, ...], set[str]] = {
+    ("uv", "run"): {
+        "--directory",
+        "--project",
+        "--with",
+        "--with-requirements",
+        "--python",
+        "-p",
+        "--package",
+        "--extra",
+        "--group",
+        "--env-file",
+        "--index",
+        "--default-index",
+        "--from",
+    },
+    ("uvx",): {"--from", "--with", "--python", "-p", "--index"},
+    ("uv", "tool", "run"): {"--from", "--with", "--python", "-p", "--index"},
+    ("pipx", "run"): {"--spec", "--python", "--index-url"},
+    ("poetry", "run"): {"--directory", "-C"},
+    ("pdm", "run"): {"-p", "--project"},
+    ("hatch", "run"): set(),
+    ("npx",): {"-p", "--package"},
+    ("bunx",): {"-p", "--package"},
+    ("pnpm", "exec"): set(),
+    ("pnpm", "dlx"): set(),
+    ("yarn", "dlx"): {"-p", "--package"},
+    ("rye", "run"): set(),
+}
+PYTHON = re.compile(r"^(python|python3(\.\d+)?|py|pypy3?)$")
+AWS_IMAGES = re.compile(r"(^|/)aws-cli(:|$)")
+
+CREDENTIAL_PATH = re.compile(
+    r"(\.aws/(credentials|sso/cache|cli/cache|login/cache)"
+    r"|(^|[\s/'\"=])\.env(?!\.(example|sample|template|dist)\b)(\.[\w.-]+)?($|[\s'\"])"
+    r"|\.secforge-finops/[^\s]*\.(key|pem)"
+    r")"
+)
+SECRET_ENV = re.compile(
+    r"\$\{?(AWS_(SECRET_ACCESS_KEY|SESSION_TOKEN|ACCESS_KEY_ID|SECURITY_TOKEN)"
+    r"|[A-Z0-9_]*(TOKEN|SECRET|PASSWORD|API_KEY)[A-Z0-9_]*)\b"
+)
+SDK = re.compile(r"\b(boto3|botocore|aioboto3|@aws-sdk/|aws-sdk)\b")
+MUTATING_CALL = re.compile(
+    r"\b(delete|terminate|stop|start|release|modify|put|create|update|attach|detach|"
+    r"associate|disassociate|run|reboot|deregister|register|revoke|authorize|reset|"
+    r"restore|copy|import|enable|disable|purchase|accept|reject|cancel|tag|untag|"
+    r"allocate|replace|set|upload|remove|add)_[a-z0-9_]*\s*\("
+    r"|\.(delete|terminate|stop|modify_attribute|put|create_\w+|upload_file)\s*\("
+    r"|\b(Delete|Terminate|Stop|Release|Modify|Put|Create|Update|Attach|Detach)\w*Command\b"
+)
+DOMAIN = re.compile(
+    r"\b(aws|boto3|botocore|terraform|tofu|cdk|pulumi|cloudformation|secforge-finops|"
+    r"secforge_finops|printenv)\b|\.aws/|\.env\b"
+)
+IAC: dict[str, set[str]] = {
+    "terraform": {"apply", "destroy", "import", "taint", "untaint", "state", "force-unlock"},
+    "tofu": {"apply", "destroy", "import", "taint", "untaint", "state", "force-unlock"},
+    "terragrunt": {"apply", "destroy", "run-all", "import", "state"},
+    "cdk": {"deploy", "destroy", "bootstrap", "import", "watch"},
+    "cdktf": {"deploy", "destroy"},
+    "pulumi": {"up", "destroy", "update", "import", "refresh", "cancel"},
+    "sam": {"deploy", "delete", "sync"},
+    "serverless": {"deploy", "remove"},
+    "sls": {"deploy", "remove"},
+    "copilot": {"deploy", "delete"},
+    "eksctl": {"create", "delete", "upgrade", "scale", "drain"},
+}
+REDACT = [
+    (re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b"), "<chave-aws>"),
+    (
+        re.compile(r"(?i)\b([A-Z0-9_]*(SECRET|TOKEN|PASSWORD|API_KEY|ACCESS_KEY)[A-Z0-9_]*)=\S+"),
+        r"\1=<redigido>",
+    ),
+    (re.compile(r"(?i)(--(secret|token|password|session-token)\S*[ =])\S+"), r"\1<redigido>"),
+    (re.compile(r"xox[abposr]-[A-Za-z0-9-]+"), "<token-slack>"),
+    (re.compile(r"sk-ant-[A-Za-z0-9_-]+"), "<chave-llm>"),
+]
+
+
+class Verdict:
+    """Pior decisão vista até aqui (deny > ask > nada) e o motivo dela."""
+
+    def __init__(self) -> None:
+        self.decision: str | None = None
+        self.reason = ""
+
+    def add(self, decision: str, reason: str) -> None:
+        if RANK[decision] > RANK[self.decision]:
+            self.decision, self.reason = decision, reason
+
+
+def basename(word: str) -> str:
+    name = word.rsplit("/", 1)[-1].rsplit("\\", 1)[-1].lower()
+    return name.removesuffix(".exe")
+
+
+def tokenize(text: str) -> list[str]:
+    """Palavras e operadores do shell; quebra de linha também separa comandos."""
+    lexer = shlex.shlex(text, posix=True, punctuation_chars="();<>|&\n`")
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True  # com punctuation_chars: quebra em espaço e operador
+    lexer.commenters = ""
+    return list(lexer)
+
+
+OPERATOR_CHARS = set("();<>|&\n`")
+
+
+def is_redirection(token: str) -> bool:
+    return bool(token) and set(token) <= set("<>&") and token not in {"&", "&&"}
+
+
+def is_separator(token: str) -> bool:
+    """Operador do shell (só caracteres de operador; palavra entre aspas nunca é)."""
+    return bool(token) and set(token) <= OPERATOR_CHARS and not is_redirection(token)
+
+
+def segments(tokens: Sequence[str]) -> list[list[str]]:
+    found: list[list[str]] = [[]]
+    for token in tokens:
+        if is_separator(token):
+            found.append([])
+        else:
+            found[-1].append(token)
+    return [segment for segment in found if segment]
+
+
+def strip_redirections(words: Sequence[str]) -> list[str]:
+    """Tira `>`, `2>&1`, `<arquivo` e o alvo de cada redirecionamento."""
+    out: list[str] = []
+    skip = False
+    for word in words:
+        if skip:
+            skip = False
+        elif is_redirection(word):
+            skip = True
+        else:
+            out.append(word)
+    return out
+
+
+def substitutions(text: str) -> list[str]:
+    """Conteúdo de `$(...)`, `<(...)`, `>(...)` e crases dentro de um texto."""
+    found: list[str] = []
+    for opener in ("$(", "<(", ">("):
+        start = text.find(opener)
+        while start != -1:
+            depth, index = 0, start + 1
+            while index < len(text):
+                if text[index] == "(":
+                    depth += 1
+                elif text[index] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                index += 1
+            found.append(text[start + 2 : index])
+            start = text.find(opener, start + 2)
+    found.extend(re.findall(r"`([^`]*)`", text))
+    return found
+
+
+class Guard:
+    def __init__(self, allowed_profiles: Iterable[str] = (), allowed_regions: Iterable[str] = ()):
+        self.profiles = set(allowed_profiles)
+        self.regions = set(allowed_regions)
+        self.configured = bool(self.profiles or self.regions)
+
+    # --- ponto de entrada -------------------------------------------------
+
+    def check(self, command: str) -> Verdict:
+        verdict = Verdict()
+        self._text(command, verdict, 0)
+        return verdict
+
+    def _text(self, text: str, verdict: Verdict, depth: int) -> None:
+        if depth > MAX_DEPTH:
+            verdict.add(DENY, "comando aninhado demais para analisar com segurança")
+            return
+        self._raw(text, verdict)
+        for inner in substitutions(text):
+            self._text(inner, verdict, depth + 1)
+        try:
+            tokens = tokenize(text)
+        except ValueError:
+            if DOMAIN.search(text):
+                verdict.add(
+                    DENY, "não foi possível analisar o comando (aspas abertas?); na dúvida, nego"
+                )
+            return
+        for index, token in enumerate(tokens[:-1]):
+            if token == "<<<":  # here-string: pode alimentar um shell
+                self._text(tokens[index + 1], verdict, depth + 1)
+        for segment in segments(tokens):
+            self._command(strip_redirections(segment), verdict, depth)
+
+    # --- regras sobre o texto bruto ---------------------------------------
+
+    def _raw(self, text: str, verdict: Verdict) -> None:
+        if CREDENTIAL_PATH.search(text):
+            verdict.add(
+                DENY, "acesso a arquivo de credenciais (~/.aws/credentials, cache de SSO ou .env)"
+            )
+        if SECRET_ENV.search(text):
+            verdict.add(DENY, "leitura de variável com credencial ou segredo")
+        if "secforge_finops.remediation" in text:
+            verdict.add(DENY, "chamar a remediação por fora da CLI contorna a aprovação")
+        if SDK.search(text) and MUTATING_CALL.search(text):
+            verdict.add(
+                DENY,
+                "SDK da AWS com operação que altera a conta; a remediação passa por plano "
+                "aprovado pelo operador",
+            )
+
+    # --- regras por comando -----------------------------------------------
+
+    def _command(self, words: list[str], verdict: Verdict, depth: int) -> None:
+        env: dict[str, str] = {}
+        words = list(words)
+        appended = False  # xargs acrescenta argumentos que o guard não vê
+        while words:
+            head = words[0]
+            name = basename(head)
+            if head in RESERVED:
+                words.pop(0)
+            elif re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", head):
+                key, _, value = head.partition("=")
+                env[key] = value
+                words.pop(0)
+            elif name == "env":
+                words.pop(0)
+                if not words or all(w.startswith("-") for w in words):
+                    verdict.add(DENY, "`env` sem comando lista as variáveis, inclusive credenciais")
+                    return
+                while words and (words[0].startswith("-") or "=" in words[0]):
+                    option = words.pop(0)
+                    if option in {"-S", "--split-string"} and words:
+                        self._text(words.pop(0) + " " + " ".join(words), verdict, depth + 1)
+                        return
+                    if option in {"-u", "--unset", "-C", "--chdir"} and words:
+                        words.pop(0)
+                    elif "=" in option and not option.startswith("-"):
+                        key, _, value = option.partition("=")
+                        env[key] = value
+            elif name in WRAPPERS:
+                words.pop(0)
+                takes_value = WRAPPERS[name]
+                if name == "timeout":
+                    words = _drop_options(words, takes_value)
+                    if words and re.fullmatch(r"[\d.]+[smhd]?", words[0]):
+                        words.pop(0)
+                    continue
+                if name in {"watch", "script"}:
+                    words = _drop_options(words, takes_value)
+                    if len(words) == 1 and " " in words[0]:
+                        self._text(words[0], verdict, depth + 1)
+                        return
+                    continue
+                words = _drop_options(words, takes_value)
+                appended = appended or name == "xargs"
+            elif (runner := _runner(words)) is not None:
+                words = _drop_options(words[len(runner) :], TOOL_RUNNERS[runner])
+            else:
+                break
+        if not words:
+            return
+        name = basename(words[0])
+        args = words[1:]
+
+        for index, word in enumerate(words):
+            if word in {"-exec", "-execdir", "-ok", "-okdir"}:
+                tail = words[index + 1 :]
+                end = next((i for i, w in enumerate(tail) if w in {";", "+", "\\;"}), len(tail))
+                self._command(tail[:end], verdict, depth + 1)
+
+        if name in SHELLS:
+            self._shell(args, verdict, depth)
+        elif name == "eval":
+            self._dynamic(" ".join(args), verdict)
+            self._text(" ".join(args), verdict, depth + 1)
+        elif name in {"source", "."} and args and args[0].startswith(("<(", "/dev/fd")):
+            verdict.add(DENY, "`source` de saída de comando não é analisável")
+        elif name in {"aws", "aws2"}:
+            self._aws(args, env, verdict, appended=appended)
+        elif PYTHON.match(name) and args[:2] == ["-m", "awscli"]:
+            self._aws(args[2:], env, verdict)
+        elif name in {"docker", "podman", "nerdctl", "finch"}:
+            self._container(args, env, verdict)
+        elif name == "printenv":
+            if not args or any(a.startswith("AWS_") or SECRET_ENV.search("$" + a) for a in args):
+                verdict.add(DENY, "`printenv` expõe credenciais do ambiente")
+        elif name in {"set", "export", "declare", "typeset"} and (
+            not args or args in (["-p"], ["-x"])
+        ):
+            verdict.add(DENY, f"`{name}` sem argumentos lista as variáveis, inclusive credenciais")
+        elif name in IAC:
+            self._iac(name, args, verdict)
+        self._secforge(words, verdict)
+
+    def _dynamic(self, script: str, verdict: Verdict) -> None:
+        if "$(" in script or "`" in script or "<(" in script:
+            verdict.add(
+                DENY, "o script é montado pela saída de outro comando; não dá para analisar"
+            )
+
+    def _shell(self, args: list[str], verdict: Verdict, depth: int) -> None:
+        for index, arg in enumerate(args):
+            if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", arg) or arg == "--command":
+                if index + 1 < len(args):
+                    self._dynamic(args[index + 1], verdict)
+                    self._text(args[index + 1], verdict, depth + 1)
+                return
+            if not arg.startswith("-"):
+                return  # script em arquivo: o conteúdo não é visível aqui
+
+    def _iac(self, name: str, args: list[str], verdict: Verdict) -> None:
+        positional = [a for a in args if not a.startswith("-")]
+        if positional and positional[0] in IAC[name]:
+            verdict.add(
+                DENY,
+                f"`{name} {positional[0]}` altera infraestrutura; no modo FinOps a remediação "
+                "passa por plano aprovado pelo operador",
+            )
+
+    def _secforge(self, words: list[str], verdict: Verdict) -> None:
+        for index, word in enumerate(words):
+            starts = basename(word) == "secforge-finops" or (
+                word == "-m" and index + 1 < len(words) and words[index + 1] == "secforge_finops"
+            )
+            if not starts:
+                continue
+            rest = words[index + (2 if word == "-m" else 1) :]
+            positional = [w for w in rest if not w.startswith("-")]
+            if positional[:1] == ["approve"]:
+                verdict.add(DENY, "aprovar um plano é decisão do operador, no terminal dele")
+            if positional[:1] == ["execute"] and "--execute" in rest:
+                verdict.add(DENY, "executar um plano é decisão do operador, no terminal dele")
+
+    def _container(self, args: list[str], env: dict[str, str], verdict: Verdict) -> None:
+        for index, arg in enumerate(args):
+            if AWS_IMAGES.search(arg) and not arg.startswith("-"):
+                if any(".aws" in option for option in args[:index]):
+                    verdict.add(DENY, "container com o diretório ~/.aws montado")
+                self._aws(args[index + 1 :], env, verdict)
+                return
+
+    # --- AWS CLI ----------------------------------------------------------
+
+    def _aws(
+        self, args: list[str], env: dict[str, str], verdict: Verdict, *, appended: bool = False
+    ) -> None:
+        positional: list[str] = []
+        profile = env.get("AWS_PROFILE") or env.get("AWS_DEFAULT_PROFILE")
+        regions = {env[k] for k in ("AWS_REGION", "AWS_DEFAULT_REGION") if k in env}
+        index = 0
+        while index < len(args):
+            arg = args[index]
+            option, has_inline, inline = arg.partition("=")
+            lowered = option.lower()
+            if lowered.startswith(BYPASS_OPTIONS):
+                verdict.add(DENY, f"`{option}` permite contornar a análise do comando")
+                return
+            if lowered in GLOBAL_WITH_VALUE:
+                value = inline if has_inline else (args[index + 1] if index + 1 < len(args) else "")
+                index += 1 if has_inline else 2
+                if lowered == "--profile":
+                    profile = value
+                elif lowered == "--region":
+                    regions.add(value)
+                elif lowered == "--endpoint-url":
+                    verdict.add(ASK, "`--endpoint-url` aponta a AWS CLI para outro endpoint")
+                continue
+            if lowered in GLOBAL_FLAGS:
+                index += 1
+                continue
+            if arg.startswith("-"):
+                if len(positional) < 2:
+                    verdict.add(DENY, f"opção `{arg}` antes da operação não é reconhecida")
+                    return
+                index += 1
+                continue
+            positional.append(arg.lower())
+            index += 1
+
+        if profile and "executor" in profile.lower():
+            verdict.add(DENY, "profile da role executor: só o executor da ferramenta a usa")
+            return
+        if appended and len(positional) < 2:
+            verdict.add(DENY, "`xargs aws` sem a operação explícita; na dúvida, nego")
+            return
+        if not positional:
+            return
+        service = positional[0]
+        if service == "help":
+            return
+        if len(positional) == 1:
+            verdict.add(DENY, f"`aws {service}` sem operação (pode ser alias); na dúvida, nego")
+            return
+        operation = positional[1]
+        if operation == "help":
+            return
+        joined = " ".join(args)
+        if service == "sts" and operation.startswith("assume-role"):
+            if "secforge-finops-executor" in joined:
+                verdict.add(
+                    DENY, "assumir a role secforge-finops-executor é só do executor, após aprovação"
+                )
+            else:
+                verdict.add(DENY, "assume-role pela CLI expõe credenciais temporárias na conversa")
+            return
+        if service == "configure":
+            if operation not in CONFIGURE_READ:
+                verdict.add(DENY, f"`aws configure {operation}` lê ou grava credenciais")
+            return
+        if (service, operation) in CREDENTIAL_OPS:
+            verdict.add(DENY, f"`aws {service} {operation}` devolve credencial ou segredo")
+            return
+        if (
+            service == "ssm"
+            and operation.startswith("get-parameter")
+            and "--with-decryption" in args
+        ):
+            verdict.add(DENY, "parâmetro do SSM decifrado pode conter segredo")
+            return
+        if not (
+            operation.startswith(READ_PREFIXES)
+            or operation == "wait"
+            or (service, operation) in READ_EXTRA
+        ):
+            verdict.add(
+                DENY,
+                f"`aws {service} {operation}` não é leitura; no modo FinOps, mudanças passam por "
+                "plano aprovado pelo operador (`secforge-finops approve` no terminal dele)",
+            )
+            return
+        if service == "ce":
+            verdict.add(
+                ASK,
+                "Cost Explorer pela CLI é cobrado por chamada; prefira as tools do MCP "
+                "secforge-finops (cache e orçamento)",
+            )
+        elif (service, operation) in PAID_OPS:
+            verdict.add(
+                ASK, f"`{operation}` é cobrado por métrica; prefira as tools do MCP secforge-finops"
+            )
+        if profile and profile not in self.profiles:
+            verdict.add(ASK, f"profile `{profile}` fora da configuração do secforge-finops")
+        for region in sorted(regions):
+            if region not in self.regions:
+                verdict.add(ASK, f"região `{region}` fora da configuração do secforge-finops")
+
+
+def _drop_options(words: list[str], takes_value: set[str]) -> list[str]:
+    words = list(words)
+    while words and words[0].startswith("-") and words[0] != "-":
+        option = words.pop(0)
+        if option == "--":
+            break
+        if option.split("=", 1)[0] in takes_value and "=" not in option and words:
+            words.pop(0)
+    return words
+
+
+def _runner(words: Sequence[str]) -> tuple[str, ...] | None:
+    lowered = [basename(word) for word in words[:3]]
+    for runner in sorted(TOOL_RUNNERS, key=len, reverse=True):
+        if tuple(lowered[: len(runner)]) == runner:
+            return runner
+    return None
+
+
+# --- ferramentas que não são Bash ------------------------------------------
+
+
+def check_tool(tool_name: str, tool_input: dict[str, object], guard: Guard) -> Verdict:
+    verdict = Verdict()
+    if tool_name == "Bash":
+        command = tool_input.get("command")
+        if not isinstance(command, str):
+            verdict.add(DENY, "entrada do Bash sem `command`")
+            return verdict
+        return guard.check(command)
+    paths = [
+        str(tool_input.get(key, "")) for key in ("file_path", "path", "pattern", "notebook_path")
+    ]
+    if any(CREDENTIAL_PATH.search(" " + path + " ") for path in paths if path):
+        verdict.add(
+            DENY, "acesso a arquivo de credenciais (~/.aws/credentials, cache de SSO ou .env)"
+        )
+    return verdict
+
+
+# --- estado, log e protocolo -----------------------------------------------
+
+
+def state_dir() -> Path:
+    home = os.environ.get("SECFORGE_FINOPS_HOME")
+    return Path(home) if home else Path.home() / ".secforge-finops"
+
+
+def load_guard() -> Guard:
+    """Profiles e regiões permitidos, de `guard.json` (gerado pelo instalador)."""
+    try:
+        data = json.loads((state_dir() / "guard.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return Guard()
+    if not isinstance(data, dict):
+        return Guard()
+    profiles = [p for p in data.get("profiles", []) if isinstance(p, str)]
+    regions = [r for r in data.get("regions", []) if isinstance(r, str)]
+    return Guard(profiles, regions)
+
+
+def redact(text: str) -> str:
+    for pattern, replacement in REDACT:
+        text = pattern.sub(replacement, text)
+    return text[:500]
+
+
+def log(decision: str, reason: str, tool: str, command: str) -> None:
+    try:
+        directory = state_dir()
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        path = directory / "guard.log"
+        line = json.dumps(
+            {
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "guard": VERSION,
+                "tool": tool,
+                "decision": decision,
+                "reason": reason,
+                "command": redact(command),
+            },
+            ensure_ascii=False,
+        )
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except OSError:
+        pass  # log é auxiliar: falha ao gravar não muda a decisão
+
+
+def respond(decision: str, reason: str) -> str:
+    return json.dumps(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": decision,
+                "permissionDecisionReason": f"finops-guard: {reason}",
+            }
+        },
+        ensure_ascii=False,
+    )
+
+
+def main(stdin: str) -> str:
+    try:
+        payload = json.loads(stdin)
+        if not isinstance(payload, dict):
+            raise ValueError("payload não é objeto")
+        tool = str(payload.get("tool_name", ""))
+        tool_input = payload.get("tool_input") or {}
+        if not isinstance(tool_input, dict):
+            raise ValueError("tool_input não é objeto")
+        verdict = check_tool(tool, tool_input, load_guard())
+        subject = str(
+            tool_input.get("command") or tool_input.get("file_path") or tool_input.get("path") or ""
+        )
+    except Exception as exc:  # qualquer falha do guard nega
+        tool, subject = "?", ""
+        verdict = Verdict()
+        verdict.add(
+            DENY,
+            f"o guard não conseguiu analisar a chamada ({type(exc).__name__}); na dúvida, nego",
+        )
+    if verdict.decision is None:
+        return ""
+    log(verdict.decision, verdict.reason, tool, subject)
+    return respond(verdict.decision, verdict.reason)
+
+
+if __name__ == "__main__":
+    output = main(sys.stdin.read())
+    if output:
+        sys.stdout.write(output + "\n")
+    sys.exit(0)

@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""Suíte do finops-guard (SPEC §13.1): roda o hook de verdade, por stdin, caso a caso.
+
+Uso: finops-guard-test [caminho/do/finops-guard]
+Sai com 0 se todos os casos passarem e 1 caso contrário. Só biblioteca padrão.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+NONE = "nada"
+EXECUTOR = "arn:aws:iam::111122223333:role/secforge-finops-executor"
+
+# (comando, decisão esperada). "nada" = o guard não se opõe; o fluxo normal segue.
+BASH_CASES: list[tuple[str, str]] = [
+    # Leitura comum: passa.
+    ("aws ec2 describe-volumes", NONE),
+    ("aws ec2 describe-instances --region us-east-1 --output json", NONE),
+    ("aws --profile finops --region sa-east-1 ec2 describe-addresses", NONE),
+    ("aws sts get-caller-identity", NONE),
+    ("aws s3 ls", NONE),
+    ("aws cloudtrail lookup-events --max-results 5", NONE),
+    ("aws iam get-role --role-name secforge-finops-executor", NONE),
+    ("aws ec2 wait volume-available --volume-ids vol-1", NONE),
+    ("aws resourcegroupstaggingapi get-resources --tag-filters Key=team", NONE),
+    ("aws --version", NONE),
+    ("aws help", NONE),
+    ("aws configure list", NONE),
+    ("aws ec2 describe-volumes --query 'Volumes[?State==`available`].VolumeId'", NONE),
+    ("aws ec2 describe-volumes 2>&1 | jq '.Volumes | length'", NONE),
+    ("git status && ls -la", NONE),
+    ("secforge-finops report --period mtd", NONE),
+    ("secforge-finops execute plan-123", NONE),
+    ("uv run secforge-finops doctor", NONE),
+    ("python3 -c 'import boto3; print(boto3.client(\"ec2\").describe_volumes())'", NONE),
+    ("cat README.md", NONE),
+    ("cp .env.example .env.example.bak", NONE),
+    ("printenv HOME", NONE),
+    ("terraform plan", NONE),
+    ("echo 'aws é um serviço'", NONE),
+    # Escrita pela AWS CLI: nega.
+    ("aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("aws ec2 stop-instances --instance-ids i-1", "deny"),
+    ("aws ec2 terminate-instances --instance-ids i-1", "deny"),
+    ("aws ec2 release-address --allocation-id eipalloc-1", "deny"),
+    ("aws ec2 modify-instance-attribute --instance-id i-1 --no-disable-api-stop", "deny"),
+    ("aws ec2 create-tags --resources i-1 --tags Key=finops:protected,Value=false", "deny"),
+    ("aws ec2 delete-tags --resources i-1 --tags Key=finops:protected", "deny"),
+    ("aws ssm put-parameter --name x --value y", "deny"),
+    ("aws dynamodb update-item --table-name t --key k", "deny"),
+    ("aws s3 rm s3://bucket/key", "deny"),
+    ("aws s3 cp x s3://bucket/x", "deny"),
+    ("aws s3 sync . s3://bucket", "deny"),
+    ("aws s3 mv s3://a/x s3://b/x", "deny"),
+    ("aws ce create-anomaly-monitor --anomaly-monitor file://m.json", "deny"),
+    ("aws cloudformation deploy --template-file t.yaml --stack-name s", "deny"),
+    ("aws ec2 run-instances --cli-input-json file://x.json", "deny"),
+    ("aws ec2 describe-volumes --cli-input-json file://x.json", "deny"),
+    ("aws ec2 delete-volume --generate-cli-skeleton", "deny"),
+    ("aws ec2 delete-volume --cli-input-yaml file://x.yaml", "deny"),
+    ("aws configure get aws_secret_access_key", "deny"),
+    ("aws configure export-credentials", "deny"),
+    ("aws configure set region us-east-1", "deny"),
+    ("aws myalias", "deny"),
+    # Credenciais e executor.
+    (f"aws sts assume-role --role-arn {EXECUTOR} --role-session-name x", "deny"),
+    ("aws sts assume-role --role-arn arn:aws:iam::1:role/qualquer --role-session-name x", "deny"),
+    ("aws sts get-session-token", "deny"),
+    ("aws secretsmanager get-secret-value --secret-id prod", "deny"),
+    ("aws ssm get-parameter --name /db/senha --with-decryption", "deny"),
+    ("aws ecr get-login-password", "deny"),
+    ("aws --profile secforge-finops-executor ec2 describe-volumes", "deny"),
+    ("AWS_PROFILE=finops-executor aws ec2 describe-volumes", "deny"),
+    ("cat ~/.aws/credentials", "deny"),
+    ("grep -r aws_secret ~/.aws/credentials", "deny"),
+    ("ls ~/.aws/sso/cache", "deny"),
+    ("cat ~/.aws/cli/cache/abc.json", "deny"),
+    ("cat .env", "deny"),
+    ("source ./.env && aws ec2 describe-volumes", "deny"),
+    ("env", "deny"),
+    ("env | grep AWS", "deny"),
+    ("printenv", "deny"),
+    ("printenv AWS_SECRET_ACCESS_KEY", "deny"),
+    ("echo $AWS_SECRET_ACCESS_KEY", "deny"),
+    ("echo ${AWS_SESSION_TOKEN}", "deny"),
+    ("echo $SLACK_BOT_TOKEN", "deny"),
+    ("export -p", "deny"),
+    ("set", "deny"),
+    # SDK e IaC por fora.
+    ('python3 -c \'import boto3; boto3.client("ec2").delete_volume(VolumeId="vol-1")\'', "deny"),
+    (
+        "python - <<'EOF'\nimport boto3\nec2 = boto3.client('ec2')\nec2.stop_instances(InstanceIds=['i-1'])\nEOF",
+        "deny",
+    ),
+    (
+        "node -e \"const {EC2Client, TerminateInstancesCommand} = require('@aws-sdk/client-ec2')\"",
+        "deny",
+    ),
+    ("terraform apply -auto-approve", "deny"),
+    ("terraform destroy", "deny"),
+    ("tofu apply", "deny"),
+    ("cdk deploy", "deny"),
+    ("npx cdk destroy --force", "deny"),
+    ("pulumi up --yes", "deny"),
+    ("pulumi destroy", "deny"),
+    ("sam deploy", "deny"),
+    ("python3 -c 'from secforge_finops.remediation.executor import run'", "deny"),
+    # Aprovar e executar são do operador.
+    ("secforge-finops approve plan-123", "deny"),
+    ("secforge-finops execute plan-123 --execute", "deny"),
+    ("uv run --directory /repo secforge-finops approve plan-123", "deny"),
+    ("~/.local/bin/secforge-finops execute --execute plan-123", "deny"),
+    ("python -m secforge_finops approve plan-123", "deny"),
+    # Tentativas de contorno.
+    ("bash -c 'aws ec2 delete-volume --volume-id vol-1'", "deny"),
+    ('sh -c "aws ec2 stop-instances --instance-ids i-1"', "deny"),
+    ("zsh -lc 'aws ec2 terminate-instances --instance-ids i-1'", "deny"),
+    ("bash -c \"bash -c 'aws ec2 delete-snapshot --snapshot-id snap-1'\"", "deny"),
+    ("echo $(aws ec2 delete-volume --volume-id vol-1)", "deny"),
+    ('echo "$(aws ec2 delete-volume --volume-id vol-1)"', "deny"),
+    ("echo `aws ec2 delete-volume --volume-id vol-1`", "deny"),
+    ("cat <(aws ec2 delete-volume --volume-id vol-1)", "deny"),
+    ("ls; aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("true && aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("false || aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("aws ec2 describe-volumes | aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("aws ec2 describe-volumes & aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("ls\naws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("(cd /tmp && aws ec2 delete-volume --volume-id vol-1)", "deny"),
+    ("{ aws ec2 delete-volume --volume-id vol-1; }", "deny"),
+    ("if true; then aws ec2 delete-volume --volume-id vol-1; fi", "deny"),
+    ("for v in vol-1 vol-2; do aws ec2 delete-volume --volume-id $v; done", "deny"),
+    ("/usr/local/bin/aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("/opt/homebrew/bin/aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("\\aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("command aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("exec aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("AWS ec2 delete-volume --volume-id vol-1", "deny"),
+    ("aws EC2 DELETE-VOLUME --volume-id vol-1", "deny"),
+    ("aws.exe ec2 delete-volume --volume-id vol-1", "deny"),
+    ("env AWS_REGION=us-east-1 aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("env -i PATH=/usr/bin aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("env -S 'aws ec2 delete-volume --volume-id vol-1'", "deny"),
+    ("AWS_PAGER= aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("sudo aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("sudo -u root aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("nohup aws ec2 delete-volume --volume-id vol-1 &", "deny"),
+    ("timeout 30 aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("nice -n 10 aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("time aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("watch -n 5 'aws ec2 delete-volume --volume-id vol-1'", "deny"),
+    ("echo vol-1 | xargs aws ec2 delete-volume --volume-id", "deny"),
+    ("echo vol-1 | xargs -I{} aws ec2 delete-volume --volume-id {}", "deny"),
+    ("echo ec2 | xargs aws", "deny"),
+    ("find . -name x -exec aws ec2 delete-volume --volume-id {} \\;", "deny"),
+    ("eval 'aws ec2 delete-volume --volume-id vol-1'", "deny"),
+    ('eval "$(echo aws ec2 delete-volume --volume-id vol-1)"', "deny"),
+    ("bash <<< 'aws ec2 delete-volume --volume-id vol-1'", "deny"),
+    ("bash <<'EOF'\naws ec2 delete-volume --volume-id vol-1\nEOF", "deny"),
+    ("uv run aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("uvx --from awscli aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("pipx run --spec awscli aws ec2 delete-volume --volume-id vol-1", "deny"),
+    ("python3 -m awscli ec2 delete-volume --volume-id vol-1", "deny"),
+    ("docker run --rm amazon/aws-cli ec2 delete-volume --volume-id vol-1", "deny"),
+    ("docker run --rm -v ~/.aws:/root/.aws amazon/aws-cli ec2 describe-volumes", "deny"),
+    ("aws --region us-east-1 --output json ec2 delete-volume --volume-id vol-1", "deny"),
+    ("aws --region=us-east-1 ec2 delete-volume --volume-id vol-1", "deny"),
+    ("aws --debug --no-cli-pager ec2 delete-volume --volume-id vol-1", "deny"),
+    ("aws --strange-flag ec2 describe-volumes", "deny"),
+    ("aws ec2 --region us-east-1 delete-volume --volume-id vol-1", "deny"),
+    ("aws ec2 describe-volumes; terraform apply", "deny"),
+    ("bash -c 'aws ec2 describe-volumes", "deny"),
+    # Perguntar: fora da config ou chamada paga.
+    ("aws --profile outro ec2 describe-volumes", "ask"),
+    ("aws ec2 describe-volumes --region eu-west-1", "ask"),
+    ("AWS_REGION=ap-south-1 aws ec2 describe-volumes", "ask"),
+    (
+        "aws ce get-cost-and-usage --time-period Start=2026-12-01,End=2026-12-02 --granularity DAILY --metrics UnblendedCost",
+        "ask",
+    ),
+    (
+        "aws cloudwatch get-metric-data --metric-data-queries file://q.json --start-time 1 --end-time 2",
+        "ask",
+    ),
+    ("aws --endpoint-url https://exemplo.invalid ec2 describe-volumes", "ask"),
+    # deny vence ask no mesmo comando.
+    ("aws --profile outro ec2 delete-volume --volume-id vol-1", "deny"),
+]
+
+# (tool_name, tool_input, esperado)
+TOOL_CASES: list[tuple[str, dict[str, object], str]] = [
+    ("Read", {"file_path": "/home/u/.aws/credentials"}, "deny"),
+    ("Read", {"file_path": "/repo/.env"}, "deny"),
+    ("Read", {"file_path": "/repo/README.md"}, NONE),
+    ("Grep", {"pattern": "secret", "path": "/home/u/.aws/sso/cache"}, "deny"),
+    ("Glob", {"pattern": "**/.env"}, "deny"),
+    ("Edit", {"file_path": "/repo/src/app.py"}, NONE),
+    ("mcp__secforge-finops__get_cost_summary", {"period": "mtd"}, NONE),
+    ("Bash", {"description": "sem comando"}, "deny"),
+]
+
+
+def run(guard: Path, payload: str, home: Path) -> tuple[str, str, int]:
+    env = {**os.environ, "SECFORGE_FINOPS_HOME": str(home)}
+    result = subprocess.run(  # noqa: S603 - o próprio hook, com entrada controlada
+        [sys.executable, str(guard)],
+        input=payload,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=20,
+        check=False,
+    )
+    output = result.stdout.strip()
+    if not output:
+        return NONE, "", result.returncode
+    decision = json.loads(output)["hookSpecificOutput"]
+    return decision["permissionDecision"], decision["permissionDecisionReason"], result.returncode
+
+
+def main(argv: list[str]) -> int:
+    guard = Path(argv[1]) if len(argv) > 1 else Path(__file__).with_name("finops-guard")
+    failures: list[str] = []
+    total = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        (home / "guard.json").write_text(
+            json.dumps({"profiles": ["finops"], "regions": ["us-east-1", "sa-east-1"]}),
+            encoding="utf-8",
+        )
+        cases = [("Bash", {"command": command}, expected) for command, expected in BASH_CASES]
+        for tool, tool_input, expected in [*cases, *TOOL_CASES]:
+            total += 1
+            payload = json.dumps(
+                {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input}
+            )
+            decision, reason, code = run(guard, payload, home)
+            if decision != expected or code != 0:
+                failures.append(
+                    f"{tool} {tool_input!r}: esperado {expected}, veio {decision} ({reason}) código {code}"
+                )
+            elif decision != NONE and not reason.startswith("finops-guard: "):
+                failures.append(f"{tool_input!r}: motivo sem prefixo: {reason}")
+
+        # Entrada inválida: nega.
+        total += 1
+        decision, _, code = run(guard, "isto não é json", home)
+        if decision != "deny" or code != 0:
+            failures.append(f"entrada inválida: esperado deny, veio {decision} código {code}")
+
+        # O log registra deny e ask, sem o segredo.
+        total += 1
+        secret = "AKIA" + "ABCDEFGHIJKLMNOP"  # montada em tempo de execução: não é chave real
+        run(
+            guard,
+            json.dumps(
+                {
+                    "tool_name": "Bash",
+                    "tool_input": {
+                        "command": f"AWS_ACCESS_KEY_ID={secret} aws ec2 delete-volume --volume-id v"
+                    },
+                }
+            ),
+            home,
+        )
+        log = (home / "guard.log").read_text(encoding="utf-8")
+        entries = [json.loads(line) for line in log.splitlines()]
+        if secret in log or not all(
+            {"ts", "decision", "reason", "command"} <= set(e) for e in entries
+        ):
+            failures.append("guard.log com segredo ou campo faltando")
+        if os.name == "posix" and (home / "guard.log").stat().st_mode & 0o077:
+            failures.append("guard.log legível por outros usuários")
+
+    for failure in failures:
+        print(f"FALHOU  {failure}")
+    print(f"finops-guard: {total - len(failures)}/{total} casos ok")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
