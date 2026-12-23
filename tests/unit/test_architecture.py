@@ -209,3 +209,14 @@ def test_slack_decision_never_reaches_executor() -> None:
     reachable = _reachable(PACKAGE / "remediation" / "slack_approval.py")
     assert "secforge_finops.remediation.executor" not in reachable
     assert not imported_roots(PACKAGE / "remediation" / "slack_approval.py") & AWS_MODULES
+
+
+def test_subprocess_only_in_claude_mode() -> None:
+    """Só o `install-claude` abre subprocesso, e só para o instalador empacotado."""
+    offenders = [
+        path.relative_to(PACKAGE).as_posix()
+        for path in PACKAGE.rglob("*.py")
+        if path.relative_to(PACKAGE).as_posix() != "claude_mode.py"
+        and imported_roots(path) & {"subprocess"}
+    ]
+    assert offenders == []

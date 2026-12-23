@@ -37,6 +37,7 @@ from secforge_finops.aws.budget import BudgetExceededError, CallBudget, PaidApi
 from secforge_finops.aws.session import BILLING_REGION, AwsSessionError, AwsSessions
 from secforge_finops.cache.findings import InventoryError, load_inventory
 from secforge_finops.cache.store import CacheStore
+from secforge_finops.claude_mode import ClaudeModeError, run_installer
 from secforge_finops.collectors.cost_explorer import CostExplorerCollector, CostExplorerError
 from secforge_finops.collectors.resource_state import finding_state_reader
 from secforge_finops.config import (
@@ -158,6 +159,8 @@ def _default_slack_runner(bot_token: str, app_token: str, handler: ActionHandler
 slack_runner: Callable[[str, str, ActionHandler], None] = _default_slack_runner
 prompt_input: Callable[[str], str] = input
 waiter_delay = 15
+# Ponto de injeção do `install-claude` (os testes trocam por um falso).
+claude_installer: Callable[[list[str]], int] = run_installer
 
 NotifyOption = Annotated[
     bool,
@@ -237,6 +240,42 @@ def config_guard(
     regions = sorted({*config.aws.regions, BILLING_REGION})
     profiles = [config.aws.profile] if config.aws.profile else []
     typer.echo(json.dumps({"profiles": profiles, "regions": regions}, indent=2))
+
+
+@app.command("install-claude")
+def install_claude(
+    claude_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--claude-dir",
+            help="Padrão ~/.claude (vale para todos os projetos); <projeto>/.claude limita.",
+            file_okay=False,
+        ),
+    ] = None,
+    no_mcp: Annotated[bool, typer.Option("--no-mcp", help="Não registra o MCP.")] = False,
+    uninstall: Annotated[
+        bool, typer.Option("--uninstall", help="Remove o modo Claude Code (com backup).")
+    ] = False,
+) -> None:
+    """Instala o modo Claude Code: agente, comandos, skill, hook finops-guard e MCP.
+
+    Mesmo instalador do `./install-claude.sh` do repositório, que vem dentro do
+    pacote: não precisa de clone. Idempotente; faz backup do que muda.
+    """
+    args: list[str] = []
+    if claude_dir is not None:
+        args += ["--claude-dir", str(claude_dir.expanduser())]
+    if no_mcp:
+        args.append("--no-mcp")
+    if uninstall:
+        args.append("--uninstall")
+    try:
+        code = claude_installer(args)
+    except ClaudeModeError as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+    if code != 0:
+        raise typer.Exit(code)
 
 
 def _budget(config: FinOpsConfig) -> CallBudget:

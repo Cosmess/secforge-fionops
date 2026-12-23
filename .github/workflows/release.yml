@@ -52,6 +52,11 @@ jobs:
       - name: Conferir o pacote
         run: |
           uv run --no-project --with twine twine check --strict dist/*
+          # O modo Claude Code vai dentro do wheel (`secforge-finops install-claude`).
+          for asset in install-claude.sh claude/hooks/finops-guard skills/finops-aws/SKILL.md; do
+            unzip -l dist/*.whl | grep -q "secforge_finops/_claude/$asset" \
+              || { echo "o wheel não leva _claude/$asset"; exit 1; }
+          done
           ls -l dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

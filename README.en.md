@@ -226,9 +226,8 @@ Claude Code becomes the investigation operator: the `finops-analyst` agent, the 
 ```bash
 uv tool install secforge-finops   # the MCP needs the command on PATH
 secforge-finops init && secforge-finops doctor
-git clone https://github.com/Cosmess/secforge-fionops.git && cd secforge-fionops
-./install-claude.sh                              # in ~/.claude: applies to all projects
-./install-claude.sh --claude-dir ~/finops/.claude  # or only in a working directory
+secforge-finops install-claude                   # in ~/.claude: applies to all projects
+secforge-finops install-claude --claude-dir ~/finops/.claude  # or only in a working directory
 AWS_PROFILE=secforge-finops-reader claude        # open Claude Code with the read role
 ```
 
@@ -242,7 +241,7 @@ AWS_PROFILE=secforge-finops-reader claude        # open Claude Code with the rea
 - **`finops-guard`** (a `PreToolUse` hook on `Bash`, `Read`, `Grep`, `Glob` and MCP/plugin tools (`mcp__*`), which get the same rules when they carry a command or code; Python 3.9+ standard library only): the model decides what it wants to do, the guard decides what may run. In the AWS CLI only reads pass (`describe-`, `get-`, `list-`, `lookup-`, `search-`); writes, `assume-role`, reads that return secrets, `--cli-input-json` and the like are denied, even when hidden in `bash -c`, `$(...)`, `xargs`, `env`, an absolute path or global options before the service. It also denies `boto3` with a write verb, `terraform apply`, `cdk deploy`, `pulumi up`, reading `~/.aws/credentials`, SSO caches and `.env`, listing the environment, and `secforge-finops approve` / `execute --execute`. It asks before Cost Explorer via the CLI (it is paid; the MCP has a cache) and before `--profile`/`--region` outside the configuration. It never approves anything: with no objection, it stays silent and your own permissions apply ([ADR-0015](docs/adr/0015-modo-claude-code-com-guard-que-so-restringe.md)).
 - **Scope:** in `~/.claude`, the guard applies to all Claude Code projects on the machine (for example, it blocks `terraform apply` and `cat .env` in any repository). To limit it, install with `--claude-dir <diretório>/.claude` and open Claude Code in that directory.
 - **Coexistence:** if a `PreToolUse` already exists (such as `bb-guard` from agente-bugbounty), the installer adds its own group and leaves the other untouched; with both, the most restrictive decision wins.
-- **Installer:** idempotent; makes a `.bak-<data>` backup only of what changes, never overwrites an invalid `settings.json`, registers the MCP only if missing, writes `~/.secforge-finops/guard.json` (allowed profiles and regions) and runs the guard's test suite at the end. `./install-claude.sh --uninstall` undoes it.
+- **Installer:** idempotent; makes a `.bak-<data>` backup only of what changes, never overwrites an invalid `settings.json`, registers the MCP only if missing, writes `~/.secforge-finops/guard.json` (allowed profiles and regions) and runs the guard's test suite at the end. `secforge-finops install-claude --uninstall` undoes it.
 - **Logging:** every `deny` and `ask` goes to `~/.secforge-finops/guard.log`, without secrets.
 - **Limitation:** the guard is an extra layer. A script in a file that changes resources with the SDK is not visible to it; the real protection is opening Claude Code with the read role.
 
