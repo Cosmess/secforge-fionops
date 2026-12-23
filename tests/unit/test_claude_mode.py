@@ -228,7 +228,7 @@ def test_installer_merges_and_is_idempotent(env: dict[str, str], tmp_path: Path)
     assert first.returncode == 0, first.stdout + first.stderr
     groups = pre_tool_use(settings)
     assert groups[0] == {"matcher": "Bash", "hooks": [BB_GUARD]}  # o existente fica intacto
-    assert groups[1]["matcher"] == "Bash|Read|Grep|Glob"
+    assert groups[1]["matcher"] == "Bash|Read|Grep|Glob|mcp__.*"
     assert groups[1]["hooks"] == [
         {"type": "command", "command": str(claude_dir / "hooks" / "finops-guard"), "timeout": 10}
     ]

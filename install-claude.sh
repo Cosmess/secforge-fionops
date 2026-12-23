@@ -86,7 +86,7 @@ import sys
 import tempfile
 
 path, guard, stamp, mode = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-matcher = "Bash|Read|Grep|Glob"
+matcher = "Bash|Read|Grep|Glob|mcp__.*"
 entry = {"type": "command", "command": shlex.quote(guard), "timeout": 10}
 
 if mode == "uninstall" and not os.path.exists(path):

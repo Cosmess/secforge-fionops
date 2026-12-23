@@ -4,6 +4,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 
+### Corrigido
+
+- `finops-guard`: passa a interceptar também as tools de MCP e de plugin (`mcp__*`). Campos de comando recebem a análise do Bash; campos de código, as regras de credencial, segredo e SDK e a detecção de chamadas da AWS CLI em lista de argumentos. O instalador atualiza o matcher de quem já tinha instalado.
+
 ## [0.2.0] - 2026-12-23
 
 Primeira versão marcada. Inclui todo o escopo planejado para a `v0.1.0` (Bloco A, somente leitura), que não teve tag própria, e o Bloco B (remediação e aprovação pelo Slack).
