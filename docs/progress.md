@@ -10,7 +10,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Onde paramos:** fundação da documentação (PR #1), F0 a F6b (PRs #2 a #9, Bloco A) e F7 (PR #10) mergeadas. F8 (aprovação pelo Slack) entregue na PR #11: `slack-listen` em Socket Mode, botões com `plan_hash`, allowlist com recusa auditada, `plan --notify` e planos do `run --weekly`. Com isso o escopo do Bloco A (`v0.1.0`) e do Bloco B (`v0.2.0`) está no código.
 
-**Próximo passo:** o teste do operador, que ele vai fazer no fim: modo Claude Code de verdade (`install-claude.sh`, `/custos`, `/desperdicio`, `/plano`, o guard numa sessão real), uma conta AWS real (`doctor`, `waste`, `plan`, `approve`, `execute` em dry-run e depois `--execute` num recurso descartável, de preferência um EIP solto ou um volume de teste) e o app do Slack pelo manifest. Corrigir o que aparecer, depois marcar `v0.1.0` e `v0.2.0` (tag, CHANGELOG com data, versão no `pyproject`). Itens fora da v0.2.0 seguem no ROADMAP.
+**Próximo passo:** o teste do operador, pelo roteiro de [`docs/checklist-teste.md`](checklist-teste.md): modo Claude Code de verdade (`install-claude.sh`, `/custos`, `/desperdicio`, `/plano`, o guard numa sessão real), uma conta AWS real (`doctor`, `waste`, `plan`, `approve`, `execute` em dry-run e depois `--execute` num recurso descartável, de preferência um EIP solto ou um volume de teste) e o app do Slack pelo manifest. Corrigir o que aparecer, depois marcar `v0.1.0` e `v0.2.0` (tag, CHANGELOG com data, versão no `pyproject`). Itens fora da v0.2.0 seguem no ROADMAP.
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
