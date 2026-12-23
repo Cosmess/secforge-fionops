@@ -260,6 +260,7 @@ Detalhes em [`ROADMAP.md`](ROADMAP.md).
 - [Decisões (ADRs)](docs/adr/README.md)
 - [Agendamento](docs/agendamento.md) — cron, systemd timer e Agendador do Windows
 - [Remediação](docs/remediacao.md) — playbooks, role executor, aprovação e auditoria
+- [Checklist de teste do operador](docs/checklist-teste.md) — roteiro para validar numa conta real antes das versões
 - [Progresso](docs/progress.md)
 - [Como contribuir](CONTRIBUTING.md) · [Segurança](SECURITY.md) · [Código de conduta](CODE_OF_CONDUCT.md)
 
