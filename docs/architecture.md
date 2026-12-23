@@ -63,7 +63,10 @@ flowchart TB
 3. Os collectors consultam o cache; só o que expirou vai à AWS, sempre contando no `aws/budget`.
 4. `analysis` calcula totais, deltas, previsão, anomalias e desperdício.
 5. Se houver chave do LLM, `analyst` explica anomalias e `reporter` escreve o resumo com placeholders, que o código preenche (ADR-0004).
-6. Os notifiers mandam o relatório; no fim, a CLI mostra quantas chamadas pagas foram feitas e sai com 0, 3 ou 4.
+6. `notifiers/digest.py` monta um resumo neutro (texto simples, números já formatados) e cada canal o escapa para a própria marcação; a falha de um canal não impede os outros (ADR-0012).
+7. No fim, a CLI mostra quantas chamadas pagas foram feitas e sai com 0, 3 ou 4 (1 se nenhuma parte rodou).
+
+`run --daily` faz custo do mês e anomalias; `run --weekly`, últimos 7 dias, anomalias e desperdício. Cada parte roda isolada em `pipeline.run_pipeline`, e o orçamento de tokens do LLM é um só para a execução.
 
 ## Fluxo de `anomalies --explain`
 

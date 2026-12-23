@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ digest.title }}</title>
+</head>
+<body style="margin:0;padding:24px;background:#f5f6f8;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d2330;">
+<div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #dde1e7;border-radius:8px;padding:24px;">
+<h1 style="margin:0 0 4px;font-size:20px;">{{ digest.title }}</h1>
+<p style="margin:0 0 16px;color:#5b6475;font-size:13px;">{{ digest.subtitle }} · <strong style="color:{{ '#a4262c' if digest.alert else '#1e7b34' }};">{{ "atenção" if digest.alert else "sem alertas" }}</strong>{{ " · parcial" if digest.partial else "" }}</p>
+{% if digest.summary %}
+<p style="margin:0 0 4px;font-size:15px;line-height:1.5;">{{ digest.summary }}</p>
+<p style="margin:0 0 16px;color:#5b6475;font-size:12px;"><em>{{ summary_note }}</em></p>
+{% endif %}
+{% for section in digest.sections %}
+<h2 style="margin:24px 0 8px;font-size:16px;border-top:1px solid #dde1e7;padding-top:16px;">{{ section.title }}</h2>
+{% if section.facts %}
+<table role="presentation" style="border-collapse:collapse;font-size:14px;margin:0 0 8px;">
+{% for fact in section.facts %}
+<tr><td style="padding:2px 16px 2px 0;color:#5b6475;">{{ fact.label }}</td><td style="padding:2px 0;font-weight:600;">{{ fact.value }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+{% if section.items %}
+<ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.5;">
+{% for item in section.items %}
+<li>{{ item.text }}{% if item.detail %}<br><span style="color:#5b6475;font-size:13px;">{{ item.detail }}</span>{% endif %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if section.more %}
+<p style="margin:4px 0 0;color:#5b6475;font-size:13px;">e mais {{ section.more }}</p>
+{% endif %}
+{% if not section.items and section.empty %}
+<p style="margin:0;color:#5b6475;font-size:14px;">{{ section.empty }}</p>
+{% endif %}
+{% endfor %}
+{% if digest.notes %}
+<h2 style="margin:24px 0 8px;font-size:14px;border-top:1px solid #dde1e7;padding-top:16px;">Notas</h2>
+<ul style="margin:0;padding-left:20px;font-size:13px;color:#3b4252;line-height:1.5;">
+{% for note in digest.notes %}
+<li>{{ note }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<p style="margin:24px 0 0;color:#5b6475;font-size:12px;">{{ digest.footer | join(" ") }}</p>
+</div>
+</body>
+</html>

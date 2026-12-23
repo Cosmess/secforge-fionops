@@ -43,8 +43,8 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F4 — Notificações
 
-- [ ] Notifiers: console, e-mail, Teams e Slack (só mensagem)
-- [ ] `secforge-finops run --daily | --weekly`
+- [x] Notifiers: console, e-mail, Teams e Slack (só mensagem)
+- [x] `secforge-finops run --daily | --weekly`
 
 ### F5 — MCP server
 

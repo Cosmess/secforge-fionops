@@ -177,25 +177,51 @@ class ApproversConfig(_Section):
     slack_user_ids: tuple[Annotated[str, StringConstraints(pattern=r"^[UW][A-Z0-9]+$")], ...] = ()
 
 
+# Endereço simples, sem nome de exibição: evita quebra de cabeçalho (CR/LF) e vírgulas.
+EmailAddress = Annotated[
+    str, StringConstraints(pattern=r"^[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[^@\s,;<>\"]+$", max_length=254)
+]
+SlackChannel = Annotated[
+    str, StringConstraints(pattern=r"^(#[a-z0-9_.-]{1,80}|[CG][A-Z0-9]{8,12})$")
+]
+
+
+class ConsoleConfig(_Section):
+    enabled: bool = True
+    """No `run`, o resumo da execução vai para a saída padrão antes dos relatórios."""
+
+
 class SlackConfig(_Section):
     enabled: bool = False
-    channel: str = "#finops"
+    channel: SlackChannel = "#finops"
     # Nomes de variáveis de ambiente, não tokens.
     bot_token_env: EnvVarName = "SLACK_BOT_TOKEN"  # noqa: S105
     app_token_env: EnvVarName = "SLACK_APP_TOKEN"  # noqa: S105
+    """Só o bot da F8 (Socket Mode) usa; a mensagem da F4 precisa apenas do bot token."""
+    timeout_seconds: int = Field(default=15, ge=1, le=120)
 
 
 class TeamsConfig(_Section):
     enabled: bool = False
     webhook_url_env: EnvVarName = "TEAMS_WEBHOOK_URL"
+    """A URL do webhook do Workflows carrega uma assinatura: é segredo."""
+    timeout_seconds: int = Field(default=15, ge=1, le=120)
 
 
 class EmailConfig(_Section):
     enabled: bool = False
-    mode: Literal["smtp", "ses"] = "smtp"
-    to: tuple[str, ...] = ()
-    from_: str = Field(default="", alias="from")
+    mode: Literal["smtp"] = "smtp"
+    """Amazon SES entra pela interface SMTP dele (ADR-0012)."""
+    to: tuple[EmailAddress, ...] = ()
+    from_: EmailAddress | Literal[""] = Field(default="", alias="from")
     smtp_host_env: EnvVarName = "SMTP_HOST"
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    security: Literal["starttls", "ssl"] = "starttls"
+    """Sempre cifrado: STARTTLS obrigatório (587) ou TLS direto (465). Sem modo aberto."""
+    smtp_username_env: EnvVarName = "SMTP_USERNAME"
+    smtp_password_env: EnvVarName = "SMTP_PASSWORD"  # noqa: S105
+    subject_prefix: str = Field(default="[FinOps]", max_length=40, pattern=r"^[^\r\n]*$")
+    timeout_seconds: int = Field(default=30, ge=1, le=120)
 
     model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
@@ -208,9 +234,12 @@ class EmailConfig(_Section):
 
 
 class NotificationsConfig(_Section):
+    console: ConsoleConfig = ConsoleConfig()
     slack: SlackConfig = SlackConfig()
     teams: TeamsConfig = TeamsConfig()
     email: EmailConfig = EmailConfig()
+    max_items: int = Field(default=5, ge=1, le=20)
+    """Itens por seção na mensagem; o restante vira "e mais N"."""
 
 
 class LlmConfig(_Section):

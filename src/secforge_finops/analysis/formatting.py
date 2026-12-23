@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 
-from secforge_finops.models import Money
+from secforge_finops.models import Money, Period
 
 SYMBOLS = {"USD": "US$", "BRL": "R$", "EUR": "€"}
 _PCT = Decimal("0.1")
@@ -54,3 +54,11 @@ def mask_account(account_id: str) -> str:
     if len(account_id) <= 4:
         return account_id
     return "****" + account_id[-4:]
+
+
+def format_span(period: Period) -> str:
+    """Período para pessoas: `end` é exclusivo, então mostra o último dia incluído."""
+    if period.days == 1:
+        return format_date(period.start)
+    last = date.fromordinal(period.end.toordinal() - 1)
+    return f"{format_date(period.start)} a {format_date(last)}"

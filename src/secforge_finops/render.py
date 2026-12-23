@@ -10,15 +10,14 @@ from __future__ import annotations
 from zoneinfo import ZoneInfo
 
 from secforge_finops.analysis.anomalies import AnomalyReport
-from secforge_finops.analysis.costs import ReportData, ReportLine
+from secforge_finops.analysis.costs import ReportData, ReportLine, display_money
 from secforge_finops.analysis.formatting import (
-    format_date,
     format_datetime,
     format_money,
     format_pct,
+    format_span,
     mask_account,
 )
-from secforge_finops.analysis.money import convert
 from secforge_finops.analysis.periods import LABELS
 from secforge_finops.analysis.waste import WasteReport
 from secforge_finops.models import Anomaly, Finding, FindingKind, Money, Period
@@ -27,23 +26,15 @@ GROUP_LABELS = {"service": "Serviço", "account": "Conta", "region": "Região"}
 GROUP_TITLES = {"service": "serviço", "account": "conta", "region": "região"}
 
 
-def _span(period: Period) -> str:
-    # `end` é exclusivo; para pessoas, mostramos o último dia incluído.
-    if period.days == 1:
-        return format_date(period.start)
-    last = period.end.toordinal() - 1
-    return f"{format_date(period.start)} a {format_date(period.start.fromordinal(last))}"
+def span_text(period: Period) -> str:
+    return format_span(period)
 
 
-def _money(report: ReportData, money: Money, *, signed: bool = False) -> str:
-    text = format_money(money, signed=signed)
-    if report.fx_rate is not None and report.display_currency != money.currency:
-        converted = convert(money, report.fx_rate, report.display_currency)
-        text += f" (≈ {format_money(converted, signed=signed)})"
-    return text
+def report_money(report: ReportData, money: Money, *, signed: bool = False) -> str:
+    return display_money(report, money, signed=signed)
 
 
-def _key(report: ReportData, line: ReportLine) -> str:
+def line_key(report: ReportData, line: ReportLine) -> str:
     if report.group == "account" and line.key.isdigit():
         return mask_account(line.key)
     return line.key.replace("|", "\\|")
@@ -54,22 +45,23 @@ def render_markdown(report: ReportData) -> str:
     group_title = GROUP_TITLES.get(report.group, f"tag `{report.tag_key}`")
     generated = report.generated_at.astimezone(ZoneInfo(report.timezone))
     out: list[str] = [
-        f"# Custos AWS — {LABELS[report.period_name]} ({_span(report.period)})",
+        f"# Custos AWS — {LABELS[report.period_name]} ({span_text(report.period)})",
         "",
         f"Gerado em {format_datetime(generated)} ({report.timezone}) · "
         f"agrupado por {group_title} · métrica `{report.metric}`",
         "",
         "| Resumo | Valor |",
         "|---|---|",
-        f"| Total no período | {_money(report, report.total)} |",
-        f"| Período anterior ({_span(report.previous_period)}) | "
-        f"{_money(report, report.previous_total)} |",
-        f"| Variação | {_money(report, report.delta, signed=True)} "
+        f"| Total no período | {report_money(report, report.total)} |",
+        f"| Período anterior ({span_text(report.previous_period)}) | "
+        f"{report_money(report, report.previous_total)} |",
+        f"| Variação | {report_money(report, report.delta, signed=True)} "
         f"({format_pct(report.delta_pct, signed=True)}) |",
     ]
     if report.month_end_estimate is not None:
         out.append(
-            f"| Estimativa de fechamento do mês | {_money(report, report.month_end_estimate)} |"
+            "| Estimativa de fechamento do mês | "
+            f"{report_money(report, report.month_end_estimate)} |"
         )
     out += [
         "",
@@ -80,9 +72,9 @@ def render_markdown(report: ReportData) -> str:
     ]
     for line in report.lines:
         out.append(
-            f"| {_key(report, line)} | {_money(report, line.amount)} | "
-            f"{_money(report, line.previous)} | "
-            f"{_money(report, line.delta, signed=True)} "
+            f"| {line_key(report, line)} | {report_money(report, line.amount)} | "
+            f"{report_money(report, line.previous)} | "
+            f"{report_money(report, line.delta, signed=True)} "
             f"({format_pct(line.delta_pct, signed=True)}) | "
             f"{format_pct(line.share_pct)} |"
         )
@@ -95,7 +87,7 @@ def render_markdown(report: ReportData) -> str:
     if report.month_end_estimate is not None and report.forecast_period is not None:
         notes.append(
             "A estimativa de fechamento soma o total até ontem com a previsão da AWS "
-            f"de {_span(report.forecast_period)}."
+            f"de {span_text(report.forecast_period)}."
         )
     if report.estimated:
         notes.append("Parte dos valores é estimada pela AWS e ainda pode mudar.")
@@ -134,12 +126,12 @@ KIND_LABELS: dict[FindingKind, str] = {
 }
 
 
-def _cell(text: str) -> str:
+def cell(text: str) -> str:
     """Conteúdo da AWS é dado: sem quebra de linha nem pipe que quebre a tabela."""
     return " ".join(text.split()).replace("|", "\\|")[:200]
 
 
-def _where(finding: Finding) -> str:
+def finding_where(finding: Finding) -> str:
     account = mask_account(finding.account_id) if finding.account_id else "—"
     return f"{account} / {finding.region or 'global'}"
 
@@ -176,9 +168,9 @@ def render_waste_markdown(report: WasteReport) -> str:
     for finding in report.findings:
         savings = finding.estimated_monthly_savings
         out.append(
-            f"| {KIND_LABELS.get(finding.kind, finding.kind.value)} | {_cell(finding.title)} | "
-            f"{_where(finding)} | {format_money(savings) if savings else '—'} | "
-            f"{_cell(_status(finding))} |"
+            f"| {KIND_LABELS.get(finding.kind, finding.kind.value)} | {cell(finding.title)} | "
+            f"{finding_where(finding)} | {format_money(savings) if savings else '—'} | "
+            f"{cell(_status(finding))} |"
         )
     if not report.findings:
         out.append("| (nenhum achado acima do mínimo) | — | — | — | — |")
@@ -189,7 +181,7 @@ def render_waste_markdown(report: WasteReport) -> str:
             extra = finding.details.get("como_ativar") or finding.details.get("erro", "")
             out.append(
                 f"- **{KIND_LABELS.get(finding.kind, finding.kind.value)}** — "
-                f"{_cell(finding.title)}" + (f": {_cell(extra)}" if extra else "")
+                f"{cell(finding.title)}" + (f": {cell(extra)}" if extra else "")
             )
 
     notes = [
@@ -217,7 +209,7 @@ def render_waste_json(report: WasteReport) -> str:
 _MARKDOWN = str.maketrans({char: f"\\{char}" for char in "\\`*_[]<>|#"})
 
 
-def _prose(text: str) -> str:
+def prose(text: str) -> str:
     """Texto do LLM (com valores vindos da AWS): uma linha, sem marcação ativa."""
     return " ".join(text.split()).translate(_MARKDOWN)
 
@@ -237,13 +229,13 @@ def _evidence_lines(report: AnomalyReport, anomaly: Anomaly, ids: tuple[str, ...
             item = contributors[item_id]
             impact = format_money(item.impact) if item.impact else "—"
             lines.append(
-                f"  - {item_id}: {_cell(item.label)} ({impact}; {format_pct(item.share_pct)})"
+                f"  - {item_id}: {cell(item.label)} ({impact}; {format_pct(item.share_pct)})"
             )
         elif item_id in events:
             event = events[item_id]
-            who = f" por {_cell(event.username)}" if event.username else ""
+            who = f" por {cell(event.username)}" if event.username else ""
             lines.append(
-                f"  - {item_id}: {_cell(event.name)} em {_cell(event.source)}, "
+                f"  - {item_id}: {cell(event.name)} em {cell(event.source)}, "
                 f"{format_datetime(event.time)} UTC{who}"
             )
     return lines
@@ -259,8 +251,8 @@ def render_anomalies_markdown(report: AnomalyReport) -> str:
         "# Anomalias de custo",
         "",
         f"Gerado em {format_datetime(generated)} ({report.timezone}) · fontes: "
-        f"{sources or 'nenhuma'} · AWS: {_span(report.window)} · baseline: dias "
-        f"{_span(report.detection)} contra {_span(report.baseline)}",
+        f"{sources or 'nenhuma'} · AWS: {span_text(report.window)} · baseline: dias "
+        f"{span_text(report.detection)} contra {span_text(report.baseline)}",
         "",
         "| Resumo | Valor |",
         "|---|---|",
@@ -272,7 +264,7 @@ def render_anomalies_markdown(report: AnomalyReport) -> str:
             "",
             "## Resumo",
             "",
-            _prose(report.summary),
+            prose(report.summary),
             "",
             "_Texto escrito por LLM com placeholders; os números foram preenchidos pelo código._",
         ]
@@ -285,7 +277,7 @@ def render_anomalies_markdown(report: AnomalyReport) -> str:
     ]
     for anomaly in report.anomalies:
         out.append(
-            f"| {_cell(anomaly.service or '(sem serviço)')} | {_span(anomaly.period)} | "
+            f"| {cell(anomaly.service or '(sem serviço)')} | {span_text(anomaly.period)} | "
             f"{format_money(anomaly.expected)} | {format_money(anomaly.actual)} | "
             f"{format_money(anomaly.impact, signed=True)} ({format_pct(anomaly.impact_pct)}) | "
             f"{SOURCE_LABELS[anomaly.source]} |"
@@ -299,15 +291,15 @@ def render_anomalies_markdown(report: AnomalyReport) -> str:
         for anomaly in explained:
             explanation = report.explanations[anomaly.id]
             out += [
-                f"### {_cell(anomaly.service or '(sem serviço)')}, {_span(anomaly.period)}",
+                f"### {cell(anomaly.service or '(sem serviço)')}, {span_text(anomaly.period)}",
                 "",
-                _prose(explanation.text),
+                prose(explanation.text),
                 "",
                 f"- Confiança: {CONFIDENCE_LABELS[explanation.confidence]}",
             ]
             if explanation.suggested_owner_tag:
                 out.append(
-                    f"- Tag para achar o responsável: `{_cell(explanation.suggested_owner_tag)}`"
+                    f"- Tag para achar o responsável: `{cell(explanation.suggested_owner_tag)}`"
                 )
             evidence = _evidence_lines(report, anomaly, explanation.evidence)
             if evidence:
@@ -328,7 +320,7 @@ def render_anomalies_markdown(report: AnomalyReport) -> str:
     notes += list(report.notes)
     if report.partial:
         notes.append("O relatório é parcial; veja os avisos acima.")
-    out += ["", "**Notas**", "", *[f"- {_prose(note)}" for note in notes]]
+    out += ["", "**Notas**", "", *[f"- {prose(note)}" for note in notes]]
     return "\n".join(out) + "\n"
 
 

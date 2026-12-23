@@ -66,3 +66,30 @@ def summarize(
 
     output, _ = ask_json(provider, budget, system=system, prompt=prompt, schema=SCHEMA, parse=parse)
     return placeholders.fill(output.summary, values)
+
+
+def summarize_run(
+    provider: LLMProvider,
+    budget: TokenBudget,
+    *,
+    values: Mapping[str, str],
+    explanations: Sequence[str] = (),
+) -> str:
+    """Resumo de `run --daily | --weekly`: custos, anomalias e desperdício juntos."""
+    system, _ = load_prompt("reporter_run")
+    payload = {
+        "valores": dict(values),
+        "explicacoes_de_anomalias": [text[:600] for text in explanations[:3]],
+    }
+    prompt = (
+        f"{data_block('dados', payload)}\n\nPlaceholders disponíveis (use exatamente estes):\n"
+        f"{placeholders.describe(values)}"
+    )
+
+    def parse(raw: Any) -> _Output:
+        output = _Output.model_validate(raw)
+        placeholders.check(output.summary, values, max_length=MAX_TEXT)
+        return output
+
+    output, _ = ask_json(provider, budget, system=system, prompt=prompt, schema=SCHEMA, parse=parse)
+    return placeholders.fill(output.summary, values)

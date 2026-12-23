@@ -15,7 +15,8 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from secforge_finops.analysis.money import percent, total
+from secforge_finops.analysis.formatting import format_money
+from secforge_finops.analysis.money import convert, percent, total
 from secforge_finops.analysis.periods import PeriodName
 from secforge_finops.models import CostRecord, Money, Period
 
@@ -207,3 +208,12 @@ def _currency(records: list[CostRecord]) -> str:
         msg = f"moedas diferentes nos custos: {', '.join(sorted(currencies))}"
         raise ValueError(msg)
     return currencies.pop() if currencies else "USD"
+
+
+def display_money(report: ReportData, money: Money, *, signed: bool = False) -> str:
+    """Valor em USD e, com taxa configurada, o equivalente na moeda de exibição."""
+    text = format_money(money, signed=signed)
+    if report.fx_rate is not None and report.display_currency != money.currency:
+        converted = convert(money, report.fx_rate, report.display_currency)
+        text += f" (≈ {format_money(converted, signed=signed)})"
+    return text

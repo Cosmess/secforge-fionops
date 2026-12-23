@@ -50,10 +50,30 @@ remediation:
 approvers:
   slack_user_ids: []
 
+# Canais do --notify e do `run`. Segredos só por variável de ambiente (nomes abaixo).
+# A falha de um canal não impede os outros; a saída fica em 4.
 notifications:
-  slack:  { enabled: false, channel: "#finops", bot_token_env: SLACK_BOT_TOKEN, app_token_env: SLACK_APP_TOKEN }
-  teams:  { enabled: false, webhook_url_env: TEAMS_WEBHOOK_URL }
-  email:  { enabled: false, mode: smtp, to: [], from: "", smtp_host_env: SMTP_HOST }
+  max_items: 5                      # itens por seção; o resto vira "e mais N"
+  console: { enabled: true }        # no `run`, resumo na saída padrão antes dos relatórios
+  slack:                            # bot com escopo chat:write, convidado para o canal
+    enabled: false
+    channel: "#finops"              # "#nome" ou ID do canal (C0123456789)
+    bot_token_env: SLACK_BOT_TOKEN
+    app_token_env: SLACK_APP_TOKEN  # só para os botões de aprovação (F8)
+  teams:                            # Workflows: "Post to a channel when a webhook request is received"
+    enabled: false
+    webhook_url_env: TEAMS_WEBHOOK_URL   # a URL tem assinatura: trate como segredo
+  email:                            # SMTP sempre cifrado; Amazon SES pela interface SMTP dele
+    enabled: false
+    mode: smtp
+    to: []                          # ex.: [finops@empresa.com]
+    from: ""                        # ex.: secforge-finops@empresa.com
+    smtp_host_env: SMTP_HOST
+    smtp_port: 587                  # 587 com starttls; 465 com ssl
+    security: starttls              # starttls | ssl
+    smtp_username_env: SMTP_USERNAME     # vazio: envia sem login
+    smtp_password_env: SMTP_PASSWORD
+    subject_prefix: "[FinOps]"
 
 llm:
   provider: anthropic

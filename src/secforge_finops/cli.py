@@ -13,7 +13,9 @@ Os comandos de cada fase entram aqui à medida que são entregues; ver ROADMAP.m
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import os
+import sys
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -25,6 +27,7 @@ import typer
 from secforge_finops import __version__
 from secforge_finops.agents.llm import LLMProvider, provider_from_config
 from secforge_finops.analysis.periods import PeriodError
+from secforge_finops.analysis.run import PartFailure, RunKind, RunReport
 from secforge_finops.aws.budget import BudgetExceededError, CallBudget, PaidApi
 from secforge_finops.aws.session import AwsSessionError, AwsSessions
 from secforge_finops.cache.store import CacheStore
@@ -37,7 +40,24 @@ from secforge_finops.config import (
     state_dir,
 )
 from secforge_finops.models import ExitCode
-from secforge_finops.pipeline import ReportError, anomaly_report, cost_report, waste_report
+from secforge_finops.notifiers.base import deliver
+from secforge_finops.notifiers.channels import build_channels
+from secforge_finops.notifiers.digest import (
+    Digest,
+    anomaly_digest,
+    cost_digest,
+    run_digest,
+    waste_digest,
+)
+from secforge_finops.notifiers.email import SmtpFactory, connect
+from secforge_finops.notifiers.http import Transport, https_post
+from secforge_finops.pipeline import (
+    ReportError,
+    anomaly_report,
+    cost_report,
+    run_pipeline,
+    waste_report,
+)
 from secforge_finops.render import (
     render_anomalies_json,
     render_anomalies_markdown,
@@ -92,6 +112,23 @@ def _default_llm(config: FinOpsConfig) -> LLMProvider | None:
 
 
 llm_factory: Callable[[FinOpsConfig], LLMProvider | None] = _default_llm
+notify_transport: Transport = https_post
+smtp_factory: SmtpFactory = connect
+
+
+def _environ() -> Mapping[str, str]:
+    return os.environ
+
+
+environ_factory: Callable[[], Mapping[str, str]] = _environ
+
+NotifyOption = Annotated[
+    bool,
+    typer.Option(
+        "--notify",
+        help="Envia o resumo aos canais habilitados em notifications (Slack, Teams, e-mail).",
+    ),
+]
 
 app = typer.Typer(
     name="secforge-finops",
@@ -149,6 +186,28 @@ def _budget(config: FinOpsConfig) -> CallBudget:
     )
 
 
+def _notify(config: FinOpsConfig, digest: Digest, *, console: bool = False) -> bool:
+    """Entrega o resumo; devolve False se algum canal falhou (saída 4)."""
+    channels = build_channels(
+        config.notifications,
+        environ_factory(),
+        console=sys.stdout if console else None,
+        transport=notify_transport,
+        smtp_factory=smtp_factory,
+    )
+    if not channels.external:
+        typer.echo(
+            "aviso: nenhum canal habilitado em notifications (slack, teams, email)", err=True
+        )
+    results = [*channels.unavailable, *deliver(digest, channels.notifiers)]
+    for result in results:
+        if result.channel == "console" and result.ok:
+            continue
+        state = "enviado" if result.ok else f"falhou: {result.message}"
+        typer.echo(f"notificação {result.channel}: {state}", err=True)
+    return all(result.ok for result in results)
+
+
 def _load(path: Path | None) -> FinOpsConfig:
     try:
         return load_config(path)
@@ -168,9 +227,13 @@ def report(
     output_format: Annotated[
         OutputFormat, typer.Option("--format", help="Formato de saída.")
     ] = OutputFormat.MD,
+    notify: NotifyOption = False,
     config_path: ConfigOption = None,
 ) -> None:
-    """Relatório de custos: total, comparação com o período anterior e previsão."""
+    """Relatório de custos: total, comparação com o período anterior e previsão.
+
+    Com --notify, sai com 4 se algum canal falhar.
+    """
     config = _load(config_path)
     budget = _budget(config)
     cache = CacheStore(state_dir() / "cache.db", clock=clock)
@@ -202,6 +265,8 @@ def report(
     rendered = render_json(data) if output_format is OutputFormat.JSON else render_markdown(data)
     typer.echo(rendered, nl=False)
     typer.echo(budget.summary(), err=True)
+    if notify and not _notify(config, cost_digest(data, max_items=config.notifications.max_items)):
+        raise typer.Exit(ExitCode.PARTIAL)
 
 
 @app.command()
@@ -217,11 +282,13 @@ def waste(
     output_format: Annotated[
         OutputFormat, typer.Option("--format", help="Formato de saída.")
     ] = OutputFormat.MD,
+    notify: NotifyOption = False,
     config_path: ConfigOption = None,
 ) -> None:
     """Desperdício: recursos parados e recomendações da AWS, sem alterar nada.
 
-    Sai com 3 se houver achados acima do mínimo e com 4 se a varredura for parcial.
+    Sai com 3 se houver achados acima do mínimo e com 4 se a varredura for parcial ou
+    um canal de --notify falhar.
     """
     config = _load(config_path)
     budget = _budget(config)
@@ -240,7 +307,10 @@ def waste(
     )
     typer.echo(rendered, nl=False)
     typer.echo(budget.summary(), err=True)
-    if data.partial:
+    delivered = not notify or _notify(
+        config, waste_digest(data, max_items=config.notifications.max_items)
+    )
+    if data.partial or not delivered:
         raise typer.Exit(ExitCode.PARTIAL)
     if data.findings:
         raise typer.Exit(ExitCode.THRESHOLD_EXCEEDED)
@@ -267,11 +337,13 @@ def anomalies(
     output_format: Annotated[
         OutputFormat, typer.Option("--format", help="Formato de saída.")
     ] = OutputFormat.MD,
+    notify: NotifyOption = False,
     config_path: ConfigOption = None,
 ) -> None:
     """Anomalias de custo: Cost Anomaly Detection e baseline própria, sem alterar nada.
 
-    Sai com 3 se houver anomalia acima dos mínimos e com 4 se o relatório for parcial.
+    Sai com 3 se houver anomalia acima dos mínimos e com 4 se o relatório for parcial
+    ou um canal de --notify falhar.
     """
     config = _load(config_path)
     budget = _budget(config)
@@ -309,16 +381,127 @@ def anomalies(
     )
     typer.echo(rendered, nl=False)
     typer.echo(budget.summary(), err=True)
-    if data.llm:
-        typer.echo(
-            f"LLM nesta execução: {data.llm['calls']} chamada(s), "
-            f"{data.llm['input_tokens']} tokens de entrada e "
-            f"{data.llm['output_tokens']} de saída",
-            err=True,
-        )
-    if data.partial:
+    _llm_summary(data.llm)
+    delivered = not notify or _notify(
+        config, anomaly_digest(data, max_items=config.notifications.max_items)
+    )
+    if data.partial or not delivered:
         raise typer.Exit(ExitCode.PARTIAL)
     if data.anomalies:
+        raise typer.Exit(ExitCode.THRESHOLD_EXCEEDED)
+
+
+def _llm_summary(usage: Mapping[str, object] | None) -> None:
+    if usage:
+        typer.echo(
+            f"LLM nesta execução: {usage['calls']} chamada(s), "
+            f"{usage['input_tokens']} tokens de entrada e "
+            f"{usage['output_tokens']} de saída",
+            err=True,
+        )
+
+
+def _run_markdown(data: RunReport) -> str:
+    parts = []
+    if data.costs is not None:
+        parts.append(render_markdown(data.costs))
+    if data.anomalies is not None:
+        parts.append(render_anomalies_markdown(data.anomalies))
+    if data.waste is not None:
+        parts.append(render_waste_markdown(data.waste))
+    return "\n---\n\n".join(parts)
+
+
+@app.command()
+def run(
+    daily: Annotated[
+        bool, typer.Option("--daily", help="Custo do mês até ontem e anomalias.")
+    ] = False,
+    weekly: Annotated[
+        bool,
+        typer.Option("--weekly", help="Últimos 7 dias, anomalias e varredura de desperdício."),
+    ] = False,
+    explain_flag: Annotated[
+        bool,
+        typer.Option(
+            "--explain/--no-explain",
+            help="Explica anomalias e escreve o resumo com o LLM, se houver chave.",
+        ),
+    ] = True,
+    notify: Annotated[
+        bool,
+        typer.Option("--notify/--no-notify", help="Envia o resumo aos canais habilitados."),
+    ] = True,
+    output_format: Annotated[
+        OutputFormat, typer.Option("--format", help="Formato da saída padrão.")
+    ] = OutputFormat.MD,
+    config_path: ConfigOption = None,
+) -> None:
+    """Execução para agendar: reúne custos, anomalias e desperdício e notifica.
+
+    Cada parte é independente: a falha de uma não impede as outras. Sai com 1 se
+    nenhuma parte rodou, 4 se alguma falhou ou um canal falhou, 3 se há anomalia
+    ou achado acima dos mínimos e 0 caso contrário. Nada é alterado na conta.
+    """
+    if daily == weekly:
+        typer.echo("erro: use exatamente uma opção: --daily ou --weekly", err=True)
+        raise typer.Exit(ExitCode.USAGE)
+    kind: RunKind = "daily" if daily else "weekly"
+    config = _load(config_path)
+    budget = _budget(config)
+    cache = CacheStore(state_dir() / "cache.db", clock=clock)
+    try:
+        try:
+            sessions = sessions_factory(config)
+            collector = CostExplorerCollector(
+                sessions.cost_explorer(),
+                cache=cache,
+                budget=budget,
+                clock=clock,
+                scope=sessions.caller_account(),
+            )
+        except AwsSessionError as exc:
+            data = RunReport(
+                kind=kind,
+                generated_at=clock(),
+                timezone=config.report.timezone,
+                failures=(PartFailure(part="aws", message=str(exc)),),
+                notes=("Nenhuma parte rodou.",),
+            )
+        else:
+            data = run_pipeline(
+                config,
+                sessions,
+                collector,
+                budget,
+                clock=clock,
+                kind=kind,
+                explain_with=llm_factory(config) if explain_flag else None,
+                explain_requested=explain_flag,
+            )
+    finally:
+        cache.close()
+
+    digest = run_digest(data, max_items=config.notifications.max_items)
+    if output_format is OutputFormat.JSON:
+        typer.echo(data.model_dump_json(indent=2))
+    else:
+        if config.notifications.console.enabled:
+            # O console é o primeiro canal: resumo antes dos relatórios completos.
+            deliver(digest, build_channels(config.notifications, {}, console=sys.stdout).notifiers)
+        body = _run_markdown(data)
+        if body:
+            typer.echo("\n---\n")
+            typer.echo(body, nl=False)
+    typer.echo(budget.summary(), err=True)
+    _llm_summary(data.llm)
+    delivered = not notify or _notify(config, digest)
+
+    if data.costs is None and data.anomalies is None and data.waste is None:
+        raise typer.Exit(ExitCode.ERROR)
+    if data.partial or not delivered:
+        raise typer.Exit(ExitCode.PARTIAL)
+    if data.alert:
         raise typer.Exit(ExitCode.THRESHOLD_EXCEEDED)
 
 
