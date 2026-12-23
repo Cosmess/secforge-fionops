@@ -14,7 +14,7 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **0.3.0:** `secforge-finops install-claude` (modo Claude Code direto do pacote, sem clone) e README com links absolutos para a página do PyPI (PR #23).
 
-**Próximo passo:** nenhum compromisso aberto. Candidato: calibrar os scanners com uso real. Particularidade aprendida: não encadear `gh pr merge` depois de `gh pr checks --watch` sem conferir o resultado (a PR #17 entrou com um job vermelho, intermitente).
+**Situação:** projeto **concluído** em 23/12/2026 na `v0.3.0` (PyPI e GitHub Releases), com todo o escopo do ROADMAP (F0 a F8) entregue, testado numa conta real e sem PR, issue ou branch aberta. Trabalho futuro, sem compromisso: calibrar os scanners com uso real e os itens de "Depois da v0.2.0" do ROADMAP. Para retomar, comece por aqui e pelo CHANGELOG. Particularidade aprendida: não encadear `gh pr merge` depois de `gh pr checks --watch` sem conferir o resultado (a PR #17 entrou com um job vermelho, intermitente).
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.

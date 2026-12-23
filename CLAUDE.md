@@ -22,7 +22,7 @@ Agente de FinOps para AWS da família SecForge: relatório de custos, anomalias 
 
 ## Estado
 
-Fase atual: F0 a F8 entregues; `v0.2.0`, `v0.2.1` e `v0.3.0` marcadas e publicadas no PyPI pelo `release.yml` (a 0.3.0 traz o `install-claude` no pacote). Nada está implementado até constar em `docs/progress.md` com comandos e saídas reais.
+Fase atual: projeto concluído na `v0.3.0` (F0 a F8 entregues, publicadas no PyPI pelo `release.yml`). Trabalho futuro só por nova decisão; ver "Ponto de retomada" em `docs/progress.md`.
 
 ## Fluxo de trabalho
 
