@@ -15,7 +15,7 @@ from typing import Literal
 
 from secforge_finops.agents.analyst import explain
 from secforge_finops.agents.llm import LlmError, LLMProvider, TokenBudget, TokenBudgetExceededError
-from secforge_finops.agents.reporter import summarize
+from secforge_finops.agents.reporter import summarize, summarize_run
 from secforge_finops.analysis.anomalies import (
     MIN_HISTORY_DAYS,
     AnomalyReport,
@@ -31,7 +31,8 @@ from secforge_finops.analysis.anomalies import (
 )
 from secforge_finops.analysis.costs import GroupName, ReportData, build_report
 from secforge_finops.analysis.formatting import mask_account
-from secforge_finops.analysis.periods import PeriodName, report_window
+from secforge_finops.analysis.periods import PeriodError, PeriodName, report_window
+from secforge_finops.analysis.run import PLANS, PartFailure, RunKind, RunReport, run_values
 from secforge_finops.analysis.waste import WasteReport, consolidate
 from secforge_finops.aws.budget import BudgetExceededError, CallBudget
 from secforge_finops.aws.session import AwsSessionError, AwsSessions
@@ -263,8 +264,8 @@ def _explain_all(
     baseline: Period,
     now: datetime,
     account_filter: tuple[str, ...],
+    tokens: TokenBudget,
 ) -> _Explained:
-    tokens = TokenBudget(limit=config.llm.max_input_tokens_per_run)
     explanations: dict[str, AnomalyExplanation] = {}
     trail: dict[str, tuple[TrailEvent, ...]] = {}
     notes: list[str] = []
@@ -325,7 +326,11 @@ def anomaly_report(
     days: int | None = None,
     explain_with: LLMProvider | None = None,
     explain_requested: bool = False,
+    tokens: TokenBudget | None = None,
+    with_summary: bool = True,
 ) -> AnomalyReport:
+    """`tokens` permite ao `run` dividir o orçamento do LLM; `with_summary=False` pula o
+    resumo só de anomalias, porque o `run` faz um resumo da execução inteira."""
     now = clock()
     today = now.date()
     cfg = config.anomalies
@@ -398,6 +403,7 @@ def anomaly_report(
             baseline=baseline,
             now=now,
             account_filter=account_filter,
+            tokens=tokens or TokenBudget(limit=config.llm.max_input_tokens_per_run),
         )
         ranked, explanations, trail = result.anomalies, result.explanations, result.events
         notes.extend(result.notes)
@@ -405,16 +411,17 @@ def anomaly_report(
         total = Money.zero()
         for anomaly in ranked:
             total = total + anomaly.impact
-        try:
-            summary = summarize(
-                explain_with,
-                result.tokens,
-                values=report_values(ranked, window, total),
-                anomalies=ranked,
-                explanations=explanations,
-            )
-        except LlmError as exc:
-            notes.append(f"Sem resumo executivo: {exc}.")
+        if with_summary:
+            try:
+                summary = summarize(
+                    explain_with,
+                    result.tokens,
+                    values=report_values(ranked, window, total),
+                    anomalies=ranked,
+                    explanations=explanations,
+                )
+            except LlmError as exc:
+                notes.append(f"Sem resumo executivo: {exc}.")
         llm_usage = result.tokens.as_dict()
 
     return AnomalyReport(
@@ -434,5 +441,95 @@ def anomaly_report(
         notes=tuple(notes),
         partial=partial,
         llm=llm_usage,
+        paid_calls=budget.as_dict(),
+    )
+
+
+def run_pipeline(
+    config: FinOpsConfig,
+    sessions: AwsSessions,
+    collector: CostExplorerCollector,
+    budget: CallBudget,
+    *,
+    clock: Callable[[], datetime],
+    kind: RunKind,
+    explain_with: LLMProvider | None = None,
+    explain_requested: bool = True,
+) -> RunReport:
+    """`run --daily | --weekly`: cada parte isolada; falha de uma não impede as outras."""
+    plan = PLANS[kind]
+    failures: list[PartFailure] = []
+    notes: list[str] = []
+    tokens = TokenBudget(limit=config.llm.max_input_tokens_per_run)
+
+    costs: ReportData | None = None
+    try:
+        costs = cost_report(
+            config, collector, budget, clock=clock, period_name=plan.period, group_by="service"
+        )
+    except (
+        AwsSessionError,
+        BudgetExceededError,
+        CostExplorerError,
+        PeriodError,
+        ReportError,
+    ) as exc:
+        failures.append(PartFailure(part="costs", message=str(exc)))
+
+    anomalies: AnomalyReport | None = None
+    try:
+        anomalies = anomaly_report(
+            config,
+            sessions,
+            collector,
+            budget,
+            clock=clock,
+            explain_with=explain_with,
+            explain_requested=explain_requested,
+            tokens=tokens,
+            with_summary=False,
+        )
+    except (AwsSessionError, BudgetExceededError, CostExplorerError) as exc:
+        failures.append(PartFailure(part="anomalies", message=str(exc)))
+
+    waste: WasteReport | None = None
+    if plan.waste:
+        try:
+            waste = waste_report(config, sessions, budget, clock=clock)
+        except (AwsSessionError, BudgetExceededError) as exc:
+            failures.append(PartFailure(part="waste", message=str(exc)))
+
+    summary: str | None = None
+    if explain_with is not None and (costs or anomalies or waste):
+        explained = (
+            [
+                anomalies.explanations[item.id].text
+                for item in anomalies.anomalies
+                if item.id in anomalies.explanations
+            ]
+            if anomalies is not None
+            else []
+        )
+        try:
+            summary = summarize_run(
+                explain_with,
+                tokens,
+                values=run_values(costs, anomalies, waste),
+                explanations=explained,
+            )
+        except LlmError as exc:
+            notes.append(f"Sem resumo executivo: {exc}.")
+
+    return RunReport(
+        kind=kind,
+        generated_at=clock(),
+        timezone=config.report.timezone,
+        costs=costs,
+        anomalies=anomalies,
+        waste=waste,
+        failures=tuple(failures),
+        summary=summary,
+        notes=tuple(notes),
+        llm=tokens.as_dict() if tokens.calls else None,
         paid_calls=budget.as_dict(),
     )

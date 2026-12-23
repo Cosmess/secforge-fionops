@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 from secforge_finops import cli
 from secforge_finops.agents.llm import LLMProvider
+from secforge_finops.notifiers.http import HttpResponse
 from tests.conftest import ACCOUNT, FakeClock, ce_result, fake_session
 from tests.unit.agents.fakes import FakeProvider
 from tests.unit.collectors.test_anomalies_collector import RAW
@@ -333,3 +334,30 @@ def test_usage_breakdown_failure_is_isolated(
     assert result.exit_code == 4, result.output
     assert "Sem detalhe por tipo de uso para Amazon Simple Storage Service" in result.stdout
     assert "Sem evidência clara para a alta de US$ 500,00" in result.stdout
+
+
+def test_notify_sends_digest_and_failed_channel_exits_4(
+    wire: tuple[Stubber, Stubber, FakeProvider], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ce, _, _ = wire
+    queue_detection(ce, monitors=False, spike={date(2026, 12, 21): "600"})
+    sent: list[dict[str, Any]] = []
+
+    def transport(url: str, body: bytes, headers: Any, timeout: float) -> HttpResponse:
+        sent.append(json.loads(body))
+        return HttpResponse(status=200, body=b'{"ok": true}', headers={})
+
+    monkeypatch.setattr(cli, "notify_transport", transport)
+    monkeypatch.setattr(cli, "environ_factory", lambda: {"SLACK_BOT_TOKEN": "xoxb-1"})
+    path = tmp_path / "notify.yaml"
+    path.write_text(
+        "aws:\n  regions: [us-east-1]\nnotifications:\n  slack: { enabled: true }\n"
+        "  teams: { enabled: true }\n",
+        encoding="utf-8",
+    )
+    result = run(path, "--notify")
+    assert result.exit_code == 4
+    assert sent[0]["channel"] == "#finops"
+    assert "anomalias" in sent[0]["text"]
+    assert "notificação slack: enviado" in result.stderr
+    assert "notificação teams: falhou: variável de ambiente TEAMS_WEBHOOK_URL" in result.stderr
