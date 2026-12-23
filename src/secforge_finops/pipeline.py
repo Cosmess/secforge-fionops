@@ -45,7 +45,15 @@ from secforge_finops.collectors.cost_explorer import (
 )
 from secforge_finops.collectors.waste_runner import resolve_accounts, run_waste_scan
 from secforge_finops.config import FX_RATE_ENV, FinOpsConfig
-from secforge_finops.models import Anomaly, AnomalyExplanation, Money, Period, TrailEvent
+from secforge_finops.models import (
+    Anomaly,
+    AnomalyExplanation,
+    Finding,
+    FindingKind,
+    Money,
+    Period,
+    TrailEvent,
+)
 
 DIMENSIONS: dict[str, Literal["SERVICE", "LINKED_ACCOUNT", "REGION"]] = {
     "service": "SERVICE",
@@ -179,6 +187,62 @@ def cost_report(
         forecast_period=window.forecast,
         forecast_remaining=forecast_remaining,
         warnings=tuple(warnings),
+        paid_calls=budget.as_dict(),
+    )
+
+
+RecommendationSource = Literal["hub", "compute_optimizer", "savings_plans"]
+# Avisos da varredura (opt-in ausente, conta inacessível, falha) acompanham qualquer fonte.
+INFORMATIVE_KINDS = frozenset(
+    {FindingKind.OPT_IN_MISSING, FindingKind.ACCOUNT_UNREACHABLE, FindingKind.SCAN_FAILED}
+)
+
+
+def _is_savings_plan(finding: Finding) -> bool:
+    text = f"{finding.details.get('acao', '')} {finding.details.get('tipo_atual', '')}"
+    return "SavingsPlans" in text
+
+
+def _from_source(finding: Finding, source: RecommendationSource) -> bool:
+    if finding.kind in INFORMATIVE_KINDS:
+        return True
+    if source == "compute_optimizer":
+        return finding.kind is FindingKind.RIGHTSIZING
+    if finding.kind is not FindingKind.HUB_RECOMMENDATION:
+        return False
+    return _is_savings_plan(finding) == (source == "savings_plans")
+
+
+def recommendations_report(
+    config: FinOpsConfig,
+    sessions: AwsSessions,
+    budget: CallBudget,
+    *,
+    clock: Callable[[], datetime],
+    source: RecommendationSource,
+) -> WasteReport:
+    """Só as recomendações da AWS de uma fonte, sem os scanners de inventário.
+
+    `hub` traz as do Cost Optimization Hub exceto compra de Savings Plans, que ficam
+    em `savings_plans`; `compute_optimizer` traz o rightsizing do Compute Optimizer.
+    """
+    accounts = resolve_accounts(config, sessions)
+    scan = run_waste_scan(
+        config,
+        sessions,
+        budget,
+        clock=clock,
+        accounts=accounts,
+        scanners=(),
+        compute_optimizer=source == "compute_optimizer",
+        hub=source != "compute_optimizer",
+    )
+    return consolidate(
+        [finding for finding in scan.findings if _from_source(finding, source)],
+        min_savings=Money.zero(),
+        generated_at=clock(),
+        timezone=config.report.timezone,
+        scanned=scan.scanned or [f"{account}/recomendações" for account in accounts],
         paid_calls=budget.as_dict(),
     )
 
