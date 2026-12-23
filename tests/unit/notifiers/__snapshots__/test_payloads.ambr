@@ -1,0 +1,512 @@
+# serializer version: 1
+# name: test_console_text
+  '''
+  # FinOps AWS — resumo semanal
+  
+  Gerado em 22/12/2026 09:00 (America/Sao_Paulo) · atenção
+  
+  Resumo da semana.
+  (Resumo escrito por LLM com placeholders; os números foram preenchidos pelo código.)
+  
+  ## Custos — mês até ontem (01/12/2026 a 21/12/2026)
+  
+  - Total: US$ 1.513,84
+  - Anterior (01/11/2026 a 21/11/2026): US$ 1.320,00
+  - Variação: +US$ 193,84 (+14,7%)
+  
+  - Amazon Elastic Compute Cloud - Compute: US$ 1.200,50 (+20,0% sobre o anterior)
+  - Amazon Simple Storage Service: US$ 300,00 (-6,2% sobre o anterior)
+  - <!channel> *urgente* [clique](https://evil.example) <script>alert(1)</script> &…: US$ 12,34 (sem gasto no período anterior)
+  - Outros: US$ 1,00 (sem gasto no período anterior)
+  
+  ## Anomalias — 22/11/2026 a 21/12/2026
+  
+  - Anomalias: 2
+  - Impacto somado: US$ 370,00
+  
+  - Amazon Simple Storage Service, 19/12/2026 a 21/12/2026: +US$ 330,00 (330,0% acima do esperado) · AWS
+    O gasto de Amazon Simple Storage Service subiu US$ 330,00 após PutBucketReplication em 18/12/2026.
+  - <!channel> *urgente* [clique](https://evil.example) <script>alert(1)</script> &…, 21/12/2026: +US$ 40,00 (40,0% acima do esperado) · baseline
+  
+  ## Desperdício
+  
+  - Achados: 2
+  - Economia estimada: US$ 93,60/mês
+  
+  - EBS sem anexo: Volume <!channel> *urgente* [clique](https://evil.example) <script>alert(1)</script> & co — US$ 80,00/mês
+    ****3333 / us-east-1
+  - Elastic IP sem uso: EIP 1 — US$ 13,60/mês
+    — / global
+  
+  '''
+# ---
+# name: test_email_text_and_html[html]
+  '''
+  <!DOCTYPE html>
+  <html lang="pt-BR">
+  <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FinOps AWS — resumo semanal</title>
+  </head>
+  <body style="margin:0;padding:24px;background:#f5f6f8;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d2330;">
+  <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #dde1e7;border-radius:8px;padding:24px;">
+  <h1 style="margin:0 0 4px;font-size:20px;">FinOps AWS — resumo semanal</h1>
+  <p style="margin:0 0 16px;color:#5b6475;font-size:13px;">Gerado em 22/12/2026 09:00 (America/Sao_Paulo) · <strong style="color:#a4262c;">atenção</strong></p>
+  <p style="margin:0 0 4px;font-size:15px;line-height:1.5;">Resumo da semana.</p>
+  <p style="margin:0 0 16px;color:#5b6475;font-size:12px;"><em>Resumo escrito por LLM com placeholders; os números foram preenchidos pelo código.</em></p>
+  <h2 style="margin:24px 0 8px;font-size:16px;border-top:1px solid #dde1e7;padding-top:16px;">Custos — mês até ontem (01/12/2026 a 21/12/2026)</h2>
+  <table role="presentation" style="border-collapse:collapse;font-size:14px;margin:0 0 8px;">
+  <tr><td style="padding:2px 16px 2px 0;color:#5b6475;">Total</td><td style="padding:2px 0;font-weight:600;">US$ 1.513,84</td></tr>
+  <tr><td style="padding:2px 16px 2px 0;color:#5b6475;">Anterior (01/11/2026 a 21/11/2026)</td><td style="padding:2px 0;font-weight:600;">US$ 1.320,00</td></tr>
+  <tr><td style="padding:2px 16px 2px 0;color:#5b6475;">Variação</td><td style="padding:2px 0;font-weight:600;">+US$ 193,84 (+14,7%)</td></tr>
+  </table>
+  <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.5;">
+  <li>Amazon Elastic Compute Cloud - Compute: US$ 1.200,50 (+20,0% sobre o anterior)</li>
+  <li>Amazon Simple Storage Service: US$ 300,00 (-6,2% sobre o anterior)</li>
+  <li>&lt;!channel&gt; *urgente* [clique](https://evil.example) &lt;script&gt;alert(1)&lt;/script&gt; &amp;…: US$ 12,34 (sem gasto no período anterior)</li>
+  <li>Outros: US$ 1,00 (sem gasto no período anterior)</li>
+  </ul>
+  <h2 style="margin:24px 0 8px;font-size:16px;border-top:1px solid #dde1e7;padding-top:16px;">Anomalias — 22/11/2026 a 21/12/2026</h2>
+  <table role="presentation" style="border-collapse:collapse;font-size:14px;margin:0 0 8px;">
+  <tr><td style="padding:2px 16px 2px 0;color:#5b6475;">Anomalias</td><td style="padding:2px 0;font-weight:600;">2</td></tr>
+  <tr><td style="padding:2px 16px 2px 0;color:#5b6475;">Impacto somado</td><td style="padding:2px 0;font-weight:600;">US$ 370,00</td></tr>
+  </table>
+  <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.5;">
+  <li>Amazon Simple Storage Service, 19/12/2026 a 21/12/2026: +US$ 330,00 (330,0% acima do esperado) · AWS<br><span style="color:#5b6475;font-size:13px;">O gasto de Amazon Simple Storage Service subiu US$ 330,00 após PutBucketReplication em 18/12/2026.</span></li>
+  <li>&lt;!channel&gt; *urgente* [clique](https://evil.example) &lt;script&gt;alert(1)&lt;/script&gt; &amp;…, 21/12/2026: +US$ 40,00 (40,0% acima do esperado) · baseline</li>
+  </ul>
+  <h2 style="margin:24px 0 8px;font-size:16px;border-top:1px solid #dde1e7;padding-top:16px;">Desperdício</h2>
+  <table role="presentation" style="border-collapse:collapse;font-size:14px;margin:0 0 8px;">
+  <tr><td style="padding:2px 16px 2px 0;color:#5b6475;">Achados</td><td style="padding:2px 0;font-weight:600;">2</td></tr>
+  <tr><td style="padding:2px 16px 2px 0;color:#5b6475;">Economia estimada</td><td style="padding:2px 0;font-weight:600;">US$ 93,60/mês</td></tr>
+  </table>
+  <ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.5;">
+  <li>EBS sem anexo: Volume &lt;!channel&gt; *urgente* [clique](https://evil.example) &lt;script&gt;alert(1)&lt;/script&gt; &amp; co — US$ 80,00/mês<br><span style="color:#5b6475;font-size:13px;">****3333 / us-east-1</span></li>
+  <li>Elastic IP sem uso: EIP 1 — US$ 13,60/mês<br><span style="color:#5b6475;font-size:13px;">— / global</span></li>
+  </ul>
+  <p style="margin:24px 0 0;color:#5b6475;font-size:12px;">Somente leitura: nada foi alterado na conta. Relatório completo: rode o mesmo comando com --format md ou json.</p>
+  </div>
+  </body>
+  </html>
+  
+  '''
+# ---
+# name: test_email_text_and_html[text]
+  '''
+  FinOps AWS — resumo semanal
+  Gerado em 22/12/2026 09:00 (America/Sao_Paulo) · atenção
+  
+  Resumo da semana.
+  (Resumo escrito por LLM com placeholders; os números foram preenchidos pelo código.)
+  
+  == Custos — mês até ontem (01/12/2026 a 21/12/2026) ==
+  Total: US$ 1.513,84
+  Anterior (01/11/2026 a 21/11/2026): US$ 1.320,00
+  Variação: +US$ 193,84 (+14,7%)
+  - Amazon Elastic Compute Cloud - Compute: US$ 1.200,50 (+20,0% sobre o anterior)
+  - Amazon Simple Storage Service: US$ 300,00 (-6,2% sobre o anterior)
+  - <!channel> *urgente* [clique](https://evil.example) <script>alert(1)</script> &…: US$ 12,34 (sem gasto no período anterior)
+  - Outros: US$ 1,00 (sem gasto no período anterior)
+  
+  == Anomalias — 22/11/2026 a 21/12/2026 ==
+  Anomalias: 2
+  Impacto somado: US$ 370,00
+  - Amazon Simple Storage Service, 19/12/2026 a 21/12/2026: +US$ 330,00 (330,0% acima do esperado) · AWS
+    O gasto de Amazon Simple Storage Service subiu US$ 330,00 após PutBucketReplication em 18/12/2026.
+  - <!channel> *urgente* [clique](https://evil.example) <script>alert(1)</script> &…, 21/12/2026: +US$ 40,00 (40,0% acima do esperado) · baseline
+  
+  == Desperdício ==
+  Achados: 2
+  Economia estimada: US$ 93,60/mês
+  - EBS sem anexo: Volume <!channel> *urgente* [clique](https://evil.example) <script>alert(1)</script> & co — US$ 80,00/mês
+    ****3333 / us-east-1
+  - Elastic IP sem uso: EIP 1 — US$ 13,60/mês
+    — / global
+  
+  --
+  Somente leitura: nada foi alterado na conta.
+  Relatório completo: rode o mesmo comando com --format md ou json.
+  
+  '''
+# ---
+# name: test_slack_payload
+  dict({
+    'blocks': list([
+      dict({
+        'text': dict({
+          'text': 'FinOps AWS — resumo semanal',
+          'type': 'plain_text',
+        }),
+        'type': 'header',
+      }),
+      dict({
+        'elements': list([
+          dict({
+            'text': 'Gerado em 22/12/2026 09:00 (America/Sao_Paulo) · :warning: atenção',
+            'type': 'mrkdwn',
+          }),
+        ]),
+        'type': 'context',
+      }),
+      dict({
+        'text': dict({
+          'text': 'Resumo da semana.',
+          'type': 'mrkdwn',
+        }),
+        'type': 'section',
+      }),
+      dict({
+        'elements': list([
+          dict({
+            'text': '_Resumo escrito por LLM com placeholders; os números foram preenchidos pelo código._',
+            'type': 'mrkdwn',
+          }),
+        ]),
+        'type': 'context',
+      }),
+      dict({
+        'type': 'divider',
+      }),
+      dict({
+        'text': dict({
+          'text': '*Custos — mês até ontem (01/12/2026 a 21/12/2026)*',
+          'type': 'mrkdwn',
+        }),
+        'type': 'section',
+      }),
+      dict({
+        'fields': list([
+          dict({
+            'text': '''
+              *Total*
+              US$ 1.513,84
+            ''',
+            'type': 'mrkdwn',
+          }),
+          dict({
+            'text': '''
+              *Anterior (01/11/2026 a 21/11/2026)*
+              US$ 1.320,00
+            ''',
+            'type': 'mrkdwn',
+          }),
+          dict({
+            'text': '''
+              *Variação*
+              +US$ 193,84 (+14,7%)
+            ''',
+            'type': 'mrkdwn',
+          }),
+        ]),
+        'type': 'section',
+      }),
+      dict({
+        'text': dict({
+          'text': '''
+            • Amazon Elastic Compute Cloud - Compute: US$ 1.200,50 (+20,0% sobre o anterior)
+            • Amazon Simple Storage Service: US$ 300,00 (-6,2% sobre o anterior)
+            • &lt;!channel&gt; *urgente* [clique](https://evil.example) &lt;script&gt;alert(1)&lt;/script&gt; &amp;…: US$ 12,34 (sem gasto no período anterior)
+            • Outros: US$ 1,00 (sem gasto no período anterior)
+          ''',
+          'type': 'mrkdwn',
+        }),
+        'type': 'section',
+      }),
+      dict({
+        'type': 'divider',
+      }),
+      dict({
+        'text': dict({
+          'text': '*Anomalias — 22/11/2026 a 21/12/2026*',
+          'type': 'mrkdwn',
+        }),
+        'type': 'section',
+      }),
+      dict({
+        'fields': list([
+          dict({
+            'text': '''
+              *Anomalias*
+              2
+            ''',
+            'type': 'mrkdwn',
+          }),
+          dict({
+            'text': '''
+              *Impacto somado*
+              US$ 370,00
+            ''',
+            'type': 'mrkdwn',
+          }),
+        ]),
+        'type': 'section',
+      }),
+      dict({
+        'text': dict({
+          'text': '''
+            • Amazon Simple Storage Service, 19/12/2026 a 21/12/2026: +US$ 330,00 (330,0% acima do esperado) · AWS
+                _O gasto de Amazon Simple Storage Service subiu US$ 330,00 após PutBucketReplication em 18/12/2026._
+            • &lt;!channel&gt; *urgente* [clique](https://evil.example) &lt;script&gt;alert(1)&lt;/script&gt; &amp;…, 21/12/2026: +US$ 40,00 (40,0% acima do esperado) · baseline
+          ''',
+          'type': 'mrkdwn',
+        }),
+        'type': 'section',
+      }),
+      dict({
+        'type': 'divider',
+      }),
+      dict({
+        'text': dict({
+          'text': '*Desperdício*',
+          'type': 'mrkdwn',
+        }),
+        'type': 'section',
+      }),
+      dict({
+        'fields': list([
+          dict({
+            'text': '''
+              *Achados*
+              2
+            ''',
+            'type': 'mrkdwn',
+          }),
+          dict({
+            'text': '''
+              *Economia estimada*
+              US$ 93,60/mês
+            ''',
+            'type': 'mrkdwn',
+          }),
+        ]),
+        'type': 'section',
+      }),
+      dict({
+        'text': dict({
+          'text': '''
+            • EBS sem anexo: Volume &lt;!channel&gt; *urgente* [clique](https://evil.example) &lt;script&gt;alert(1)&lt;/script&gt; &amp; co — US$ 80,00/mês
+                _****3333 / us-east-1_
+            • Elastic IP sem uso: EIP 1 — US$ 13,60/mês
+                _— / global_
+          ''',
+          'type': 'mrkdwn',
+        }),
+        'type': 'section',
+      }),
+      dict({
+        'elements': list([
+          dict({
+            'text': 'Somente leitura: nada foi alterado na conta. Relatório completo: rode o mesmo comando com --format md ou json.',
+            'type': 'mrkdwn',
+          }),
+        ]),
+        'type': 'context',
+      }),
+    ]),
+    'channel': '#finops',
+    'text': 'FinOps AWS — resumo semanal (atenção)',
+    'unfurl_links': False,
+    'unfurl_media': False,
+  })
+# ---
+# name: test_teams_payload
+  dict({
+    'attachments': list([
+      dict({
+        'content': dict({
+          '$schema': 'http://adaptivecards.io/schemas/adaptive-card.json',
+          'body': list([
+            dict({
+              'size': 'Large',
+              'text': 'FinOps AWS — resumo semanal',
+              'type': 'TextBlock',
+              'weight': 'Bolder',
+              'wrap': True,
+            }),
+            dict({
+              'color': 'Attention',
+              'isSubtle': True,
+              'spacing': 'None',
+              'text': 'Gerado em 22/12/2026 09:00 (America/Sao\\_Paulo) · Atenção',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'spacing': 'Medium',
+              'text': 'Resumo da semana.',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'isSubtle': True,
+              'size': 'Small',
+              'spacing': 'None',
+              'text': 'Resumo escrito por LLM com placeholders; os números foram preenchidos pelo código.',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'separator': True,
+              'size': 'Medium',
+              'spacing': 'Medium',
+              'text': 'Custos — mês até ontem (01/12/2026 a 21/12/2026)',
+              'type': 'TextBlock',
+              'weight': 'Bolder',
+              'wrap': True,
+            }),
+            dict({
+              'facts': list([
+                dict({
+                  'title': 'Total',
+                  'value': 'US$ 1.513,84',
+                }),
+                dict({
+                  'title': 'Anterior (01/11/2026 a 21/11/2026)',
+                  'value': 'US$ 1.320,00',
+                }),
+                dict({
+                  'title': 'Variação',
+                  'value': '+US$ 193,84 (+14,7%)',
+                }),
+              ]),
+              'type': 'FactSet',
+            }),
+            dict({
+              'spacing': 'Small',
+              'text': '• Amazon Elastic Compute Cloud - Compute: US$ 1.200,50 (+20,0% sobre o anterior)',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'spacing': 'Small',
+              'text': '• Amazon Simple Storage Service: US$ 300,00 (-6,2% sobre o anterior)',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'spacing': 'Small',
+              'text': '• <!channel> \\*urgente\\* \\[clique\\](https://evil.example) <script>alert(1)</script> &…: US$ 12,34 (sem gasto no período anterior)',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'spacing': 'Small',
+              'text': '• Outros: US$ 1,00 (sem gasto no período anterior)',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'separator': True,
+              'size': 'Medium',
+              'spacing': 'Medium',
+              'text': 'Anomalias — 22/11/2026 a 21/12/2026',
+              'type': 'TextBlock',
+              'weight': 'Bolder',
+              'wrap': True,
+            }),
+            dict({
+              'facts': list([
+                dict({
+                  'title': 'Anomalias',
+                  'value': '2',
+                }),
+                dict({
+                  'title': 'Impacto somado',
+                  'value': 'US$ 370,00',
+                }),
+              ]),
+              'type': 'FactSet',
+            }),
+            dict({
+              'spacing': 'Small',
+              'text': '• Amazon Simple Storage Service, 19/12/2026 a 21/12/2026: +US$ 330,00 (330,0% acima do esperado) · AWS',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'isSubtle': True,
+              'size': 'Small',
+              'spacing': 'None',
+              'text': 'O gasto de Amazon Simple Storage Service subiu US$ 330,00 após PutBucketReplication em 18/12/2026.',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'spacing': 'Small',
+              'text': '• <!channel> \\*urgente\\* \\[clique\\](https://evil.example) <script>alert(1)</script> &…, 21/12/2026: +US$ 40,00 (40,0% acima do esperado) · baseline',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'separator': True,
+              'size': 'Medium',
+              'spacing': 'Medium',
+              'text': 'Desperdício',
+              'type': 'TextBlock',
+              'weight': 'Bolder',
+              'wrap': True,
+            }),
+            dict({
+              'facts': list([
+                dict({
+                  'title': 'Achados',
+                  'value': '2',
+                }),
+                dict({
+                  'title': 'Economia estimada',
+                  'value': 'US$ 93,60/mês',
+                }),
+              ]),
+              'type': 'FactSet',
+            }),
+            dict({
+              'spacing': 'Small',
+              'text': '• EBS sem anexo: Volume <!channel> \\*urgente\\* \\[clique\\](https://evil.example) <script>alert(1)</script> & co — US$ 80,00/mês',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'isSubtle': True,
+              'size': 'Small',
+              'spacing': 'None',
+              'text': '\\*\\*\\*\\*3333 / us-east-1',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'spacing': 'Small',
+              'text': '• Elastic IP sem uso: EIP 1 — US$ 13,60/mês',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'isSubtle': True,
+              'size': 'Small',
+              'spacing': 'None',
+              'text': '— / global',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+            dict({
+              'isSubtle': True,
+              'separator': True,
+              'size': 'Small',
+              'text': 'Somente leitura: nada foi alterado na conta. Relatório completo: rode o mesmo comando com --format md ou json.',
+              'type': 'TextBlock',
+              'wrap': True,
+            }),
+          ]),
+          'msteams': dict({
+            'width': 'Full',
+          }),
+          'type': 'AdaptiveCard',
+          'version': '1.4',
+        }),
+        'contentType': 'application/vnd.microsoft.card.adaptive',
+        'contentUrl': None,
+      }),
+    ]),
+    'type': 'message',
+  })
+# ---

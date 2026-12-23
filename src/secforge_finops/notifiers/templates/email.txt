@@ -1,0 +1,38 @@
+{{ digest.title }}
+{{ digest.subtitle }} · {{ "atenção" if digest.alert else "sem alertas" }}{{ ", parcial" if digest.partial else "" }}
+{% if digest.summary %}
+
+{{ digest.summary }}
+({{ summary_note }})
+{% endif %}
+{% for section in digest.sections %}
+
+== {{ section.title }} ==
+{% for fact in section.facts %}
+{{ fact.label }}: {{ fact.value }}
+{% endfor %}
+{% for item in section.items %}
+- {{ item.text }}
+{% if item.detail %}
+  {{ item.detail }}
+{% endif %}
+{% endfor %}
+{% if section.more %}
+e mais {{ section.more }}
+{% endif %}
+{% if not section.items and section.empty %}
+{{ section.empty }}
+{% endif %}
+{% endfor %}
+{% if digest.notes %}
+
+Notas
+{% for note in digest.notes %}
+- {{ note }}
+{% endfor %}
+{% endif %}
+
+--
+{% for line in digest.footer %}
+{{ line }}
+{% endfor %}

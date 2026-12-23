@@ -73,3 +73,16 @@ def test_no_float_in_money_annotations() -> None:
                 name = node.target.id
                 if any(word in name for word in ("amount", "savings", "cost", "price")):
                     assert "float" not in ast.unparse(node.annotation), f"{path}: {name}"
+
+
+def test_network_only_in_notifier_transports() -> None:
+    """Slack e Teams passam por `notifiers/http.py`; e-mail por `notifiers/email.py`."""
+    allowed = {"notifiers/http.py", "notifiers/email.py"}
+    forbidden = {"urllib", "smtplib", "socket", "http", "requests"}
+    offenders = [
+        relative
+        for path in PACKAGE.rglob("*.py")
+        if (relative := path.relative_to(PACKAGE).as_posix()) not in allowed
+        and imported_roots(path) & forbidden
+    ]
+    assert offenders == []
