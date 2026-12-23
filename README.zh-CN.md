@@ -6,7 +6,7 @@
 
 面向 AWS 的 FinOps 智能体，开源（Apache-2.0）、本地优先，属于 SecForge 家族。它生成成本报告，检测并解释异常，找出被浪费的资源，并提出修复方案——这些方案只有在有人批准后才会执行。
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![PyPI](https://img.shields.io/pypi/v/secforge-finops.svg)](https://pypi.org/project/secforge-finops/)
 
 > **状态：** `v0.2.1`：只读功能（成本、浪费、异常、通知、MCP、skill、`init`、`doctor` 和 Claude Code 模式），以及通过 CLI 的修复和通过 Slack 的审批。已按[操作员测试流程](docs/checklist-teste.md)在真实 AWS 账户中测试，发现的问题已在本版本修复；Slack 审批仅有自动化测试。变更见 [CHANGELOG](CHANGELOG.md)；带证据的状态见 [`docs/progress.md`](docs/progress.md)。
 
@@ -46,7 +46,7 @@
 ## 安装与诊断
 
 ```bash
-uv tool install git+https://github.com/Cosmess/secforge-fionops   # 或者在克隆的仓库中：uv tool install .
+uv tool install secforge-finops   # 或者在克隆的仓库中：uv tool install .
 secforge-finops init      # 向导：profile、区域、账户、货币、保护标签
 secforge-finops doctor    # 检查凭证、区域、opt-in、monitor、权限和通知渠道
 secforge-finops report
@@ -224,7 +224,7 @@ mkdir -p ~/.claude/skills && cp -R skills/finops-aws ~/.claude/skills/
 Claude Code 成为调查的操作者：智能体 `finops-analyst`，命令 `/custos`、`/anomalia`、`/desperdicio` 和 `/plano`，skill `finops-aws`，MCP server 以及 hook `finops-guard`。
 
 ```bash
-uv tool install git+https://github.com/Cosmess/secforge-fionops   # MCP 需要 PATH 中有该命令
+uv tool install secforge-finops   # MCP 需要 PATH 中有该命令
 secforge-finops init && secforge-finops doctor
 git clone https://github.com/Cosmess/secforge-fionops.git && cd secforge-fionops
 ./install-claude.sh                              # 安装到 ~/.claude：对所有项目生效
