@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from secforge_finops.analysis.formatting import mask_account
 from secforge_finops.models import PlanRecord
 from secforge_finops.notifiers.base import NotifyError
 from secforge_finops.notifiers.slack import MAX_TEXT, escape
@@ -56,10 +57,11 @@ def _text(text: str) -> dict[str, str]:
 def _details(record: PlanRecord, now: datetime) -> list[dict[str, Any]]:
     data = summary(record, now)
     savings = data["estimated_monthly_savings"]
+    account = mask_account(data["account_id"])  # como nos relatórios (SPEC §10)
     fields = [
         _text(f"*Ação*\n{escape(data['action'])}"),
         _text(f"*Recurso*\n`{escape(data['resource_id'])}`"),
-        _text(f"*Conta/região*\n{escape(data['account_id'])} / {escape(data['region'])}"),
+        _text(f"*Conta/região*\n{escape(account)} / {escape(data['region'])}"),
         _text(f"*Economia estimada*\n{escape(savings) + '/mês' if savings else '-'}"),
     ]
     steps = "\n".join(f"{n}. {escape(step)}" for n, step in enumerate(data["steps"], start=1))
