@@ -67,13 +67,14 @@ O projeto sai em dois blocos. O **Bloco A** é somente leitura e vira a `v0.1.0`
 
 ### F7 — Remediação pela CLI
 
-- [ ] Playbooks com precondições, planner, guards, approvals, executor e auditoria encadeada
-- [ ] `plan`, `approve`, `reject`, `execute` (dry-run por padrão)
-- [ ] `propose_remediation` no MCP
+- [x] Playbooks com precondições, planner, guards, approvals, executor e auditoria encadeada
+- [x] `plan`, `approve`, `reject`, `execute` (dry-run por padrão), `plans` e `audit verify|show`
+- [x] `propose_remediation` e `get_plan_status` no MCP
 
 ### F8 — Aprovação pelo Slack
 
 - [ ] Socket Mode com aprovadores em allowlist; recusas auditadas
+- [ ] `run --weekly` gera planos pendentes e os envia com botões
 
 ## Depois da v0.2.0 (sem compromisso)
 

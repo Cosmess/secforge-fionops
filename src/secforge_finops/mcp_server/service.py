@@ -21,7 +21,7 @@ import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -29,10 +29,13 @@ from pydantic import BaseModel
 
 from secforge_finops.agents.llm import LLMProvider
 from secforge_finops.analysis.periods import PeriodError, PeriodName
+from secforge_finops.audit.log import AuditLog
 from secforge_finops.aws.budget import BudgetExceededError, CallBudget, PaidApi
 from secforge_finops.aws.session import AwsSessionError, AwsSessions
+from secforge_finops.cache.findings import InventoryError, load_inventory
 from secforge_finops.cache.store import CacheStore
 from secforge_finops.collectors.cost_explorer import CostExplorerCollector, CostExplorerError
+from secforge_finops.collectors.resource_state import finding_state_reader
 from secforge_finops.config import FinOpsConfig, state_dir
 from secforge_finops.pipeline import (
     RecommendationSource,
@@ -42,6 +45,9 @@ from secforge_finops.pipeline import (
     recommendations_report,
     waste_report,
 )
+from secforge_finops.remediation.describe import approve_command, describe, summary
+from secforge_finops.remediation.planner import PlannerError, propose
+from secforge_finops.remediation.store import PlanStore, PlanStoreError
 from secforge_finops.render import (
     render_anomalies_markdown,
     render_markdown,
@@ -75,6 +81,11 @@ def session_budget(config: FinOpsConfig) -> CallBudget:
             PaidApi.CLOUDWATCH_METRICS: config.aws.cloudwatch_max_metrics_per_run,
         }
     )
+
+
+def _masked(payload: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = mask(payload)
+    return result
 
 
 def _result(markdown: str, data: BaseModel, budget: CallBudget, **extra: Any) -> dict[str, Any]:
@@ -186,3 +197,56 @@ class ReadOnlyService:
             return _result(render_waste_markdown(data), data, self.budget, source=source)
 
         return self._run(work)
+
+    # -- planos (F7) -------------------------------------------------------------------
+    # Só criam plano pendente em disco e leem o status. Aprovar e executar não existem
+    # aqui: são da CLI, no terminal do operador (SPEC §5, regra 6, e ADR-0016).
+
+    def propose_remediation(self, finding_id: str) -> dict[str, Any]:
+        def work(sessions: AwsSessions, _cache: CacheStore) -> dict[str, Any]:
+            now = self.clock()
+            remediation = self.config.remediation
+            try:
+                inventory = load_inventory(
+                    now=now, max_age=timedelta(hours=remediation.findings_max_age_hours)
+                )
+                (proposal,) = propose(
+                    self.config,
+                    inventory=inventory,
+                    store=PlanStore(),
+                    audit=AuditLog(),
+                    state_reader=finding_state_reader(sessions),
+                    now=now,
+                    finding_ids=[finding_id],
+                )
+            except (InventoryError, PlannerError) as exc:
+                raise ServiceError(str(exc)) from None
+            if proposal.record is None:
+                return _masked(
+                    {"created": False, "finding_id": finding_id, "problems": proposal.problems}
+                )
+            record = proposal.record
+            return _masked(
+                {
+                    "created": not proposal.reused,
+                    "reused": proposal.reused,
+                    "plan": summary(record, now),
+                    "markdown": describe(record, now),
+                    "approve_command": approve_command(record.plan.id),
+                    "note": (
+                        "Plano pendente. Só o operador aprova, no terminal dele, com o "
+                        "comando acima; esta sessão não aprova nem executa."
+                    ),
+                }
+            )
+
+        return self._run(work)
+
+    def plan_status(self, plan_id: str) -> dict[str, Any]:
+        with self._lock:
+            try:
+                record = PlanStore().load(plan_id)
+            except PlanStoreError as exc:
+                raise ServiceError(str(exc)) from None
+            now = self.clock()
+            return _masked({"plan": summary(record, now), "markdown": describe(record, now)})

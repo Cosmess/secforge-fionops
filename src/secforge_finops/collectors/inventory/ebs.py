@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from secforge_finops.analysis.blockers import protection_blockers, tags_of
 from secforge_finops.collectors.inventory.base import (
     ScanContext,
     ec2_arn,
     make_finding,
     paginate,
-    protection_blockers,
-    tags_of,
 )
 from secforge_finops.models import Finding, FindingKind
 

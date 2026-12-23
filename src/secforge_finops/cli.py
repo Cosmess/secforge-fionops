@@ -13,12 +13,13 @@ Os comandos de cada fase entram aqui à medida que são entregues; ver ROADMAP.m
 
 from __future__ import annotations
 
+import getpass
 import json
 import os
 import shutil
 import sys
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
@@ -30,10 +31,13 @@ from secforge_finops import __version__
 from secforge_finops.agents.llm import LLMProvider, provider_from_config
 from secforge_finops.analysis.periods import PeriodError
 from secforge_finops.analysis.run import PartFailure, RunKind, RunReport
+from secforge_finops.audit.log import AuditLog
 from secforge_finops.aws.budget import BudgetExceededError, CallBudget, PaidApi
 from secforge_finops.aws.session import BILLING_REGION, AwsSessionError, AwsSessions
+from secforge_finops.cache.findings import InventoryError, load_inventory
 from secforge_finops.cache.store import CacheStore
 from secforge_finops.collectors.cost_explorer import CostExplorerCollector, CostExplorerError
+from secforge_finops.collectors.resource_state import finding_state_reader
 from secforge_finops.config import (
     ConfigError,
     FinOpsConfig,
@@ -41,7 +45,7 @@ from secforge_finops.config import (
     resolve_config_path,
     state_dir,
 )
-from secforge_finops.models import ExitCode
+from secforge_finops.models import ExitCode, PlanRecord
 from secforge_finops.notifiers.base import deliver
 from secforge_finops.notifiers.channels import build_channels
 from secforge_finops.notifiers.digest import (
@@ -60,6 +64,14 @@ from secforge_finops.pipeline import (
     run_pipeline,
     waste_report,
 )
+from secforge_finops.remediation.approvals import ApprovalError
+from secforge_finops.remediation.approvals import approve as approve_plan
+from secforge_finops.remediation.approvals import reject as reject_plan
+from secforge_finops.remediation.describe import describe
+from secforge_finops.remediation.describe import summary as plan_summary
+from secforge_finops.remediation.executor import Executor
+from secforge_finops.remediation.planner import PlannerError, propose
+from secforge_finops.remediation.store import PlanStore, PlanStoreError
 from secforge_finops.render import (
     render_anomalies_json,
     render_anomalies_markdown,
@@ -124,6 +136,15 @@ def _environ() -> Mapping[str, str]:
 
 environ_factory: Callable[[], Mapping[str, str]] = _environ
 
+
+def _stdin_is_tty() -> bool:
+    return sys.stdin.isatty()
+
+
+stdin_is_tty: Callable[[], bool] = _stdin_is_tty
+prompt_input: Callable[[str], str] = input
+waiter_delay = 15
+
 NotifyOption = Annotated[
     bool,
     typer.Option(
@@ -140,6 +161,8 @@ app = typer.Typer(
 )
 config_app = typer.Typer(help="Configuração (finops.yaml).", no_args_is_help=True)
 app.add_typer(config_app, name="config")
+audit_app = typer.Typer(help="Auditoria das remediações (JSONL encadeado).", no_args_is_help=True)
+app.add_typer(audit_app, name="audit")
 
 
 @app.command()
@@ -690,9 +713,275 @@ def doctor(
         raise typer.Exit(ExitCode.ERROR)
 
 
+def _remediation_ready(config: FinOpsConfig) -> None:
+    if not config.remediation.enabled:
+        typer.echo(
+            "erro: remediação desligada. Ligue remediation.enabled na configuração e crie a "
+            "role executor (ver docs/remediacao.md).",
+            err=True,
+        )
+        raise typer.Exit(ExitCode.ERROR)
+
+
+def _load_plan(store: PlanStore, plan_id: str) -> PlanRecord:
+    try:
+        return store.load(plan_id)
+    except PlanStoreError as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+
+
+def _approver() -> str:
+    try:
+        user = getpass.getuser()
+    except (OSError, KeyError):  # pragma: no cover - sem usuário no ambiente
+        user = "desconhecido"
+    return f"cli:{user}"
+
+
+@app.command()
+def plan(
+    finding: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--finding", "-f", help="ID do achado (repita para vários). Padrão: todos com playbook."
+        ),
+    ] = None,
+    from_findings: Annotated[
+        str,
+        typer.Option("--from-findings", help="Inventário de origem; só `latest` (último waste)."),
+    ] = "latest",
+    config_path: ConfigOption = None,
+) -> None:
+    """Gera planos de remediação pendentes a partir do último `waste`. Não altera nada.
+
+    Lê o estado atual de cada recurso com a role reader e recusa o que tiver bloqueio
+    de precondição ou tag de proteção. Sai com 1 se nenhum plano saiu e com 4 se só
+    parte saiu.
+    """
+    if from_findings != "latest":
+        typer.echo("erro: --from-findings só aceita `latest`", err=True)
+        raise typer.Exit(ExitCode.USAGE)
+    config = _load(config_path)
+    _remediation_ready(config)
+    now = clock()
+    try:
+        inventory = load_inventory(
+            now=now, max_age=timedelta(hours=config.remediation.findings_max_age_hours)
+        )
+        sessions = sessions_factory(config)
+        proposals = propose(
+            config,
+            inventory=inventory,
+            store=PlanStore(),
+            audit=AuditLog(),
+            state_reader=finding_state_reader(sessions),
+            now=now,
+            finding_ids=finding,
+        )
+    except (InventoryError, AwsSessionError, PlannerError) as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+
+    if not proposals:
+        typer.echo("Nenhum achado acionável com playbook ligado no último inventário.")
+        return
+    for proposal in proposals:
+        if proposal.record is not None:
+            if proposal.reused:
+                typer.echo(f"(plano aberto reaproveitado para {proposal.finding_id})")
+            typer.echo(describe(proposal.record, now))
+        else:
+            typer.echo(f"## {proposal.finding_id}: sem plano\n")
+            for problem in proposal.problems:
+                typer.echo(f"- {problem}")
+            typer.echo("")
+    created = [proposal for proposal in proposals if proposal.ok]
+    if not created:
+        raise typer.Exit(ExitCode.ERROR)
+    if len(created) < len(proposals):
+        raise typer.Exit(ExitCode.PARTIAL)
+
+
+@app.command()
+def plans(
+    plan_id: Annotated[str | None, typer.Argument(help="Mostra um plano em detalhe.")] = None,
+    show_all: Annotated[
+        bool, typer.Option("--all", help="Inclui executados, recusados, expirados e com falha.")
+    ] = False,
+    output_format: Annotated[
+        OutputFormat, typer.Option("--format", help="Formato de saída.")
+    ] = OutputFormat.MD,
+) -> None:
+    """Lista os planos (por padrão, só pendentes e aprovados) ou mostra um deles."""
+    store = PlanStore()
+    now = clock()
+    if plan_id is not None:
+        record = _load_plan(store, plan_id)
+        if output_format is OutputFormat.JSON:
+            typer.echo(json.dumps(plan_summary(record, now), indent=2, ensure_ascii=False))
+        else:
+            typer.echo(describe(record, now), nl=False)
+        return
+    summaries = [plan_summary(record, now) for record in store.list()]
+    if not show_all:
+        summaries = [item for item in summaries if item["status"] in {"pendente", "aprovado"}]
+    if output_format is OutputFormat.JSON:
+        typer.echo(json.dumps(summaries, indent=2, ensure_ascii=False))
+        return
+    if not summaries:
+        typer.echo("Nenhum plano aberto." if not show_all else "Nenhum plano.")
+        return
+    typer.echo("| Plano | Status | Ação | Recurso | Economia/mês | Expira |")
+    typer.echo("|---|---|---|---|---|---|")
+    for item in summaries:
+        typer.echo(
+            f"| {item['plan_id']} | {item['status']} | {item['playbook_id']} | "
+            f"`{item['resource_id']}` | {item['estimated_monthly_savings'] or '-'} | "
+            f"{item['expires_at']} |"
+        )
+
+
+@app.command()
+def approve(
+    plan_id: Annotated[str, typer.Argument(help="ID do plano (plan-...).")],
+    config_path: ConfigOption = None,
+) -> None:
+    """Aprova um plano pendente. Interativo: exige terminal e o ID do recurso digitado.
+
+    A aprovação fica presa ao plan_hash e vale por remediation.approval_ttl_hours. Não
+    executa nada: depois, `execute <plan-id>` (dry-run) e `execute <plan-id> --execute`.
+    """
+    config = _load(config_path)
+    _remediation_ready(config)
+    if not stdin_is_tty():
+        typer.echo(
+            "erro: a aprovação é interativa e precisa de um terminal (sem pipe, agendador "
+            "ou agente).",
+            err=True,
+        )
+        raise typer.Exit(ExitCode.ERROR)
+    store = PlanStore()
+    record = _load_plan(store, plan_id)
+    now = clock()
+    typer.echo(describe(record, now))
+    resource_id = record.plan.params.get("resource_id", "")
+    answer = prompt_input(f"Para aprovar, digite o ID do recurso ({resource_id}): ")
+    try:
+        updated = approve_plan(
+            record,
+            config=config,
+            approver=_approver(),
+            channel="cli",
+            confirmation=answer,
+            store=store,
+            audit=AuditLog(),
+            now=clock(),
+        )
+    except ApprovalError as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+    approval = updated.approval
+    expires = approval.expires_at.isoformat() if approval else "?"
+    typer.echo(
+        f"Plano {plan_id} aprovado até {expires}. Próximo passo: "
+        f"`secforge-finops execute {plan_id}` (dry-run) e, se estiver ok, com --execute."
+    )
+
+
+@app.command()
+def reject(
+    plan_id: Annotated[str, typer.Argument(help="ID do plano (plan-...).")],
+    reason: Annotated[str, typer.Option("--reason", help="Motivo, vai para a auditoria.")] = "",
+) -> None:
+    """Recusa um plano pendente ou revoga um aprovado que ainda não foi executado."""
+    store = PlanStore()
+    record = _load_plan(store, plan_id)
+    try:
+        reject_plan(
+            record,
+            by=_approver(),
+            channel="cli",
+            reason=reason,
+            store=store,
+            audit=AuditLog(),
+            now=clock(),
+        )
+    except ApprovalError as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+    typer.echo(f"Plano {plan_id} recusado.")
+
+
+@app.command()
+def execute(
+    plan_id: Annotated[str, typer.Argument(help="ID do plano (plan-...).")],
+    really: Annotated[
+        bool,
+        typer.Option(
+            "--execute",
+            help="Executa de verdade. Sem esta opção é dry-run (padrão).",
+        ),
+    ] = False,
+    config_path: ConfigOption = None,
+) -> None:
+    """Revalida o plano e roda o playbook. Padrão: dry-run, nada é alterado.
+
+    Sem aprovação, só relê o recurso com a role reader. Aprovado, assume a role
+    executor (ExternalId, 900 s, session policy do plano) e roda cada chamada com
+    DryRun=True; com --execute, roda de verdade. Sai com 1 se abortar ou falhar.
+    """
+    config = _load(config_path)
+    _remediation_ready(config)
+    store = PlanStore()
+    record = _load_plan(store, plan_id)
+    try:
+        sessions = sessions_factory(config)
+        reader = sessions.reader_session(record.plan.account_id)
+    except AwsSessionError as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(ExitCode.ERROR) from exc
+    executor = Executor(
+        config,
+        base_session=sessions.base,
+        reader_session=reader,
+        environ=environ_factory(),
+        store=store,
+        audit=AuditLog(),
+        waiter_delay=waiter_delay,
+    )
+    outcome = executor.run(record, now=clock(), execute=really)
+    execution = outcome.execution
+    typer.echo(f"## Plano {plan_id}: {execution.status}\n")
+    for step in execution.steps:
+        detail = f" ({step.detail})" if step.detail else ""
+        typer.echo(f"- {step.operation or '-'}: {step.status}{detail}")
+    typer.echo(f"\n{execution.message}")
+    if not outcome.ok:
+        raise typer.Exit(ExitCode.ERROR)
+
+
+@audit_app.command("verify")
+def audit_verify() -> None:
+    """Confere a corrente de hashes da auditoria. Sai com 1 se achar adulteração."""
+    result = AuditLog().verify()
+    typer.echo(result.message)
+    if not result.ok:
+        raise typer.Exit(ExitCode.ERROR)
+
+
+@audit_app.command("show")
+def audit_show(
+    plan_id: Annotated[str | None, typer.Option("--plan", help="Só um plano.")] = None,
+) -> None:
+    """Mostra as entradas da auditoria (JSONL)."""
+    for entry in AuditLog().entries(plan_id):
+        typer.echo(json.dumps(entry, ensure_ascii=False, sort_keys=True))
+
+
 @app.command("mcp")
 def mcp_command(config_path: ConfigOption = None) -> None:
-    """MCP server (stdio) para o Claude Code ou Claude Desktop, só com tools de leitura.
+    """MCP server (stdio) para o Claude Code ou Claude Desktop; nunca aprova nem executa.
 
     Não escreve nada na saída padrão além do protocolo; avisos vão para stderr. Os
     limites de chamadas pagas valem para a sessão inteira do servidor.

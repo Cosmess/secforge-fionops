@@ -1,6 +1,6 @@
 # ADR-0013: MCP server somente leitura com orçamento por sessão
 
-- **Estado:** Aceito
+- **Estado:** Aceito (a exceção das tools de plano está no [ADR-0016](0016-remediacao-deterministica-presa-ao-plano.md))
 - **Data:** 2026-12-22
 
 ## Contexto

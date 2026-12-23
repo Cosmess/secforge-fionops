@@ -312,3 +312,70 @@ class Approval(_Model):
             and self.plan_hash == plan.plan_hash()
             and self.approved_at <= now < self.expires_at
         )
+
+
+PLAYBOOK_FOR_KIND: dict[FindingKind, str] = {
+    FindingKind.EBS_UNATTACHED: "ebs_snapshot_and_delete",
+    FindingKind.EIP_UNASSOCIATED: "eip_release",
+    FindingKind.EC2_IDLE: "ec2_stop",
+    FindingKind.SNAPSHOT_OLD: "snapshot_delete",
+}
+"""Que playbook trata cada tipo de achado. Tipos fora daqui nunca viram plano."""
+
+
+class PlanStatus(StrEnum):
+    PENDING = "pendente"
+    APPROVED = "aprovado"
+    REJECTED = "recusado"
+    EXECUTED = "executado"
+    FAILED = "falhou"
+    EXPIRED = "expirado"
+
+
+OPEN_STATUSES = frozenset({PlanStatus.PENDING, PlanStatus.APPROVED})
+
+
+class Rejection(_Model):
+    by: str = Field(min_length=1, max_length=200)
+    channel: Literal["cli", "slack"]
+    reason: str = Field(default="", max_length=500)
+    at: AwareDatetime
+
+
+class StepResult(_Model):
+    operation: str
+    status: Literal["ok", "dry-run-ok", "falhou", "pulado"]
+    detail: str = ""
+    outputs: dict[str, str] = Field(default_factory=dict)
+
+
+class Execution(_Model):
+    status: Literal["executado", "falhou", "abortado", "dry-run"]
+    at: AwareDatetime
+    message: str = ""
+    steps: tuple[StepResult, ...] = ()
+
+
+class PlanRecord(_Model):
+    """Plano persistido com o achado de origem e o que aconteceu com ele."""
+
+    plan: ActionPlan
+    finding: Finding
+    status: PlanStatus
+    expires_at: AwareDatetime
+    approval: Approval | None = None
+    rejection: Rejection | None = None
+    executions: tuple[Execution, ...] = ()
+
+
+ResourceKind = Literal["volume", "address", "instance", "snapshot"]
+
+
+class ResourceState(_Model):
+    """Estado atual de um recurso, lido pela role reader. Tags e atributos são dados da AWS."""
+
+    kind: ResourceKind
+    resource_id: str
+    exists: bool
+    tags: dict[str, str] = Field(default_factory=dict)
+    attributes: dict[str, str] = Field(default_factory=dict)

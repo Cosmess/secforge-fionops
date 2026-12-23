@@ -166,6 +166,10 @@ class RemediationConfig(_Section):
         default="finops:protected", pattern=r"^[A-Za-z0-9_.:/=+@ -]{1,128}$"
     )
     approval_ttl_hours: int = Field(default=24, ge=1, le=168)
+    # Quanto o executor espera o snapshot prévio ficar `completed` antes de apagar o volume.
+    snapshot_timeout_minutes: int = Field(default=30, ge=1, le=180)
+    # Idade máxima do inventário salvo pelo `waste` para gerar planos a partir dele.
+    findings_max_age_hours: int = Field(default=24, ge=1, le=168)
 
     @field_validator("protected_tag_key")
     @classmethod

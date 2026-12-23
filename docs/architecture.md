@@ -94,28 +94,33 @@ flowchart TB
 
 ```mermaid
 sequenceDiagram
-    participant O as optimizer (LLM)
-    participant G as guards
-    participant P as planner
-    participant H as Humano
+    participant W as waste
+    participant P as planner + guards
+    participant R as AWS (role reader)
+    participant H as Humano (terminal)
     participant E as executor
-    participant AWS
+    participant X as AWS (role executor)
 
-    O->>G: ActionPlan proposto
-    G->>G: playbook na allowlist? ARN no inventário? tag protegida?
-    G->>P: plano válido
-    P->>P: precondições do playbook + dry-run
-    P->>H: plano pendente (plan_hash, TTL)
-    H->>E: approve (CLI ou Slack, aprovador em allowlist)
-    E->>E: recalcula plan_hash, revalida recurso e precondições
-    E->>AWS: AssumeRole executor + session policy do ARN
-    E->>AWS: ação do playbook (com tag finops:action)
-    E->>E: registra na auditoria
+    W->>W: salva o inventário (findings/latest.json)
+    P->>P: achado no inventário? acionável? playbook ligado?
+    P->>R: relê o recurso
+    P->>P: precondições + tag de proteção + impressão digital
+    P->>H: plano pendente (plan_hash, TTL) e comando de aprovação
+    H->>H: approve: TTY + ID do recurso digitado
+    H->>E: execute (dry-run) ou execute --execute
+    E->>E: guard, plan_hash, TTL, aprovador
+    E->>R: relê o recurso: existe? bloqueio? mesma impressão digital?
+    E->>X: AssumeRole com ExternalId, 900 s, session policy do ARN
+    E->>X: cada chamada com DryRun=True (espera DryRunOperation)
+    E->>X: com --execute: passos do playbook (tag finops:action primeiro)
+    E->>E: auditoria encadeada; plano executado ou falhou (uso único)
 ```
+
+O planner é determinístico: o tipo do achado define o playbook, sem LLM (ADR-0016). Os playbooks (`remediation/playbooks/`) são puros: precondições sobre o estado lido em `collectors/resource_state.py`, passos como dados e a session policy. Só `remediation/executor.py` chama APIs de escrita. O MCP alcança `planner`, `store` e `describe`, nunca `approvals` nem `executor` (teste de arquitetura transitivo).
 
 ## Estado local
 
-Tudo em `~/.secforge-finops/`: `finops.yaml` e `iam/` gerados pelo `init`, cache SQLite, planos e aprovações, auditoria JSONL e `guard.log` do modo Claude Code. Nada disso vai para o repositório.
+Tudo em `~/.secforge-finops/`: `finops.yaml` e `iam/` gerados pelo `init`, cache SQLite, `findings/latest.json` (último inventário do `waste`), `plans/<plan-id>.json` (plano, achado, aprovação e execuções, 0600), `audit/audit.jsonl` e `guard.log` do modo Claude Code. Nada disso vai para o repositório.
 
 ## Limites conhecidos
 

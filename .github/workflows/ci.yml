@@ -59,6 +59,12 @@ jobs:
           uv run secforge-finops mcp --help
           uv run secforge-finops init --help
           uv run secforge-finops doctor --help
+          uv run secforge-finops plan --help
+          uv run secforge-finops plans --help
+          uv run secforge-finops approve --help
+          uv run secforge-finops reject --help
+          uv run secforge-finops execute --help
+          uv run secforge-finops audit verify --help
 
   audit:
     name: Auditoria de dependências

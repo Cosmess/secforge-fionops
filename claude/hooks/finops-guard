@@ -460,8 +460,14 @@ class Guard:
             positional = [w for w in rest if not w.startswith("-")]
             if positional[:1] == ["approve"]:
                 verdict.add(DENY, "aprovar um plano é decisão do operador, no terminal dele")
-            if positional[:1] == ["execute"] and "--execute" in rest:
-                verdict.add(DENY, "executar um plano é decisão do operador, no terminal dele")
+            if positional[:1] == ["execute"]:
+                if any(w == "--execute" or w.startswith("--execute=") for w in rest):
+                    verdict.add(DENY, "executar um plano é decisão do operador, no terminal dele")
+                else:
+                    # O dry-run de um plano aprovado assume a role executor (só DryRun).
+                    verdict.add(ASK, "o dry-run de um plano aprovado assume a role executor")
+            if positional[:1] == ["reject"]:
+                verdict.add(ASK, "recusar um plano é decisão do operador")
 
     def _container(self, args: list[str], env: dict[str, str], verdict: Verdict) -> None:
         for index, arg in enumerate(args):

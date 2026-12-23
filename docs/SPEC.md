@@ -208,7 +208,7 @@ secforge-finops/
    - `secforge-finops-reader`: somente leitura (ver `src/secforge_finops/iam/reader-policy.json`). É a única usada por collectors, analysis, agents e MCP server.
    - `secforge-finops-executor`: assumida **somente** em `remediation/executor.py`, **somente** após aprovação válida, com **session policy** (`AssumeRole` `Policy=`) restringindo a ação e o ARN exatos do plano aprovado. Duração mínima da sessão (900 s).
 2. **O LLM nunca recebe credenciais, nunca chama boto3 e nunca executa nada.** As tools expostas ao LLM são de leitura sobre dados já coletados/cacheados.
-3. **Ações só via allowlist de playbooks.** O LLM devolve um `ActionPlan` (pydantic) com `playbook_id` + `resource_arn` + `params`. `agents/guards.py` rejeita qualquer plano cujo `playbook_id` não exista ou cujo `resource_arn` não esteja no inventário coletado nesta execução. Nada de comando livre, shell ou chamada genérica de API.
+3. **Ações só via allowlist de playbooks.** O `ActionPlan` (pydantic) tem `playbook_id` + `resource_arn` + `params`. `agents/guards.py` rejeita qualquer plano cujo `playbook_id` não exista ou cujo `resource_arn` não esteja no inventário coletado. Nada de comando livre, shell ou chamada genérica de API. (F7: o plano é gerado pelo código a partir do último inventário do `waste`, com idade máxima configurável, e não pelo LLM; ver ADR-0016.)
 4. **Conteúdo da AWS é dado não confiável.** Nomes, tags, descrições e mensagens do CloudTrail podem conter prompt injection. Envolva-os em delimitadores no prompt, instrua o modelo a tratá-los como dados e nunca derive ações apenas de texto desses campos.
 5. **Aprovação vinculada ao plano.** Cada `Approval` guarda `plan_hash` (SHA-256 do `ActionPlan` canônico), aprovador, canal, timestamp e expiração (padrão 24 h). O executor recalcula o hash e revalida o recurso (ainda existe? ainda ocioso? tags mudaram? precondições do playbook ainda valem?) antes de agir. Se divergir, aborta.
 6. **Aprovadores em allowlist.** No Slack, só `user_id`s listados em `config.approvers.slack_user_ids`. Na CLI, confirmação interativa digitando o ID do recurso. Teams e e-mail **não** aprovam na v1.
@@ -386,10 +386,12 @@ secforge-finops doctor                                      # checa credenciais,
 secforge-finops report    [--period last-month|mtd|7d] [--by service|account|tag:<k>] [--format md|json|html] [--notify]
 secforge-finops anomalies [--days 30] [--explain] [--notify]
 secforge-finops waste     [--min-savings 10] [--format ...] [--notify]
-secforge-finops plan      [--from-findings latest]          # gera ActionPlans (dry-run)
+secforge-finops plan      [--from-findings latest] [--finding <id>...]  # gera ActionPlans (dry-run)
+secforge-finops plans     [<plan-id>] [--all] [--format md|json]       # lista ou detalha planos
 secforge-finops approve   <plan-id>                         # confirmação interativa
-secforge-finops reject    <plan-id> [--reason ...]
+secforge-finops reject    <plan-id> [--reason ...]          # recusa ou revoga aprovação
 secforge-finops execute   <plan-id> [--execute]             # padrão é dry-run
+secforge-finops audit     verify | show [--plan <id>]       # auditoria encadeada
 secforge-finops run       --daily | --weekly                # pipeline completo p/ agendar
 secforge-finops slack-listen                                # Socket Mode p/ botões de aprovação
 secforge-finops mcp                                         # inicia MCP server (stdio)
@@ -438,7 +440,7 @@ Tools expostas (todas somente leitura, usando o cache e o perfil reader):
 - `propose_remediation(finding_id)` → cria `ActionPlan` pendente e devolve o `plan_id` + comando para aprovar. **Não existe tool de aprovar nem de executar no MCP.** Disponível só quando `remediation.enabled: true`.
 - `get_plan_status(plan_id)`
 
-Respeitar os mesmos limites de chamadas pagas (no MCP, por sessão do servidor; ADR-0013). `propose_remediation` e `get_plan_status` entram na F7, com os planos. Documentar no README a config do Claude Code / Claude Desktop (`command: uv`, `args: [run, secforge-finops, mcp]`, ou `secforge-finops mcp` se instalado com `uv tool install`).
+Respeitar os mesmos limites de chamadas pagas (no MCP, por sessão do servidor; ADR-0013). `propose_remediation` e `get_plan_status` entraram na F7 e só são registradas com `remediation.enabled: true`; o MCP alcança só planner, store e describe da remediação (ADR-0016). Documentar no README a config do Claude Code / Claude Desktop (`command: uv`, `args: [run, secforge-finops, mcp]`, ou `secforge-finops mcp` se instalado com `uv tool install`).
 
 ---
 

@@ -157,7 +157,7 @@ def render_waste_markdown(report: WasteReport) -> str:
         "|---|---|",
         f"| Achados | {len(report.findings)} |",
         f"| Economia estimada | {format_money(report.total_savings)}/mês |",
-        f"| Elegíveis para plano (Bloco B) | {report.actionable_count} "
+        f"| Elegíveis para plano | {report.actionable_count} "
         f"({format_money(report.actionable_savings)}/mês) |",
         "",
         "## Achados",

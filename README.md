@@ -6,7 +6,7 @@ Agente de FinOps para AWS, open source (Apache-2.0) e local-first, da família S
 
 [![License: Apache-2.0](https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-blue.svg)](LICENSE)
 
-> **Status:** em construção. Toda a parte somente leitura da `v0.1.0` está no código (custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code); a remediação vem na `v0.2.0`. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada funciona até constar lá como concluído.
+> **Status:** em construção. Toda a parte somente leitura da `v0.1.0` está no código (custos, desperdício, anomalias, notificações, MCP, skill, `init`, `doctor` e modo Claude Code), e a remediação pela CLI (F7) também; a aprovação pelo Slack (F8) fecha a `v0.2.0`. O estado real, com evidências, fica em [`docs/progress.md`](docs/progress.md). Nada funciona até constar lá como concluído.
 
 ## O que ele vai fazer
 
@@ -52,7 +52,7 @@ secforge-finops report
 
 - **`init`** grava `~/.secforge-finops/finops.yaml` (permissão 0600; recusa sobrescrever sem `--force`) e os templates IAM em `~/.secforge-finops/iam/`, com a chave da tag de proteção escolhida. Depois imprime os comandos para criar a role de leitura (CloudFormation numa conta, StackSet em várias, ou Terraform) e as linhas de agendamento. Não pede chave nem segredo e não cria nada na AWS: você roda os comandos. Sem perguntas: `secforge-finops init --yes --region us-east-1 --region sa-east-1 --currency BRL`.
 - **Credenciais:** de preferência IAM Identity Center (`aws configure sso`) ou assume-role por profile. Access key de longa duração funciona, mas o `doctor` avisa.
-- **Roles:** `secforge-finops-reader` (só leitura, tudo usa) e `secforge-finops-executor` (só na `v0.2.0`, criada com `CreateExecutor=true` e `ExternalId`). O template `member-account-roles.yaml` serve para uma conta e como StackSet; o módulo em `iam/terraform/` lê os mesmos JSON.
+- **Roles:** `secforge-finops-reader` (só leitura, tudo usa) e `secforge-finops-executor` (só para remediação, criada com `CreateExecutor=true` e `ExternalId`; ver [docs/remediacao.md](docs/remediacao.md)). O template `member-account-roles.yaml` serve para uma conta e como StackSet; o módulo em `iam/terraform/` lê os mesmos JSON.
 - **`doctor`** só lê. Para cada item mostra `[ok]`, `[aviso]`, `[falha]` ou `[pulado]` e como resolver: Cost Explorer ativo, monitor do Cost Anomaly Detection, opt-in do Compute Optimizer e do Cost Optimization Hub, tags de alocação de custo, as permissões de inventário, a role reader em cada conta de `aws.accounts`, a chave de proteção igual na config e na role executor, e as variáveis dos canais e do LLM. Não ativa opt-in nem cria monitor ([ADR-0014](docs/adr/0014-onboarding-local-e-doctor-so-leitura.md)). Faz até três chamadas pagas à Cost Explorer, em cache. Sai com 1 se houver falha; `--format json` para automação.
 - **Organizations:** rode pela conta de gerenciamento ou por uma com acesso delegado ao Billing para ver todas as contas.
 
@@ -83,7 +83,7 @@ uv run secforge-finops waste --min-savings 50       # só achados de US$ 50/mês
 uv run secforge-finops waste --format json          # para automação
 ```
 
-Somente leitura: a varredura não altera nada na conta. Cada achado diz se é **acionável** (candidato a um playbook da `v0.2.0`) ou por que não é.
+Somente leitura: a varredura não altera nada na conta. Cada achado diz se é **acionável** (candidato a um playbook de [remediação](#remediação-já-disponível-a-partir-do-código-fonte)) ou por que não é. O `waste` salva o inventário em `~/.secforge-finops/findings/latest.json`, de onde saem os planos.
 
 | Achado | Critério | Não acionável quando |
 |---|---|---|
@@ -143,6 +143,31 @@ uv run secforge-finops anomalies --notify           # report, waste e anomalies 
 - **Códigos de saída do `run`:** 0 sem alertas, 3 com anomalia ou achado acima dos mínimos, 4 se alguma parte ou canal falhou, 1 se nenhuma parte rodou (por exemplo, sem credenciais AWS; a falha ainda é notificada).
 - **Agendar:** o `init` imprime as linhas de cron, systemd timer e Agendador do Windows; detalhes (credencial que não expira, segredos no ambiente do agendador, códigos 3 e 4 como sucesso) em [`docs/agendamento.md`](docs/agendamento.md).
 
+## Remediação (já disponível, a partir do código-fonte)
+
+Corrige o desperdício com aprovação humana. Desligada por padrão: exige `remediation.enabled: true`, a role executor criada com `ExternalId` e o mesmo valor em `SECFORGE_FINOPS_EXECUTOR_EXTERNAL_ID`. Guia completo em [docs/remediacao.md](docs/remediacao.md).
+
+```bash
+secforge-finops waste                        # inventário (só leitura)
+secforge-finops plan                         # planos pendentes; relê cada recurso
+secforge-finops approve plan-3f9c2a1b4d5e    # interativo: digite o ID do recurso
+secforge-finops execute plan-3f9c2a1b4d5e    # DryRun de cada chamada; nada muda
+secforge-finops execute plan-3f9c2a1b4d5e --execute
+secforge-finops audit verify
+```
+
+| Playbook | Ação | Reversível? |
+|---|---|---|
+| `ebs_snapshot_and_delete` | Snapshot do volume solto, espera completar, apaga | Sim, pelo snapshot |
+| `eip_release` | Libera o Elastic IP | Não garante o mesmo IP |
+| `ec2_stop` | `stop`, nunca `terminate` | Sim |
+| `snapshot_delete` (desligado por padrão) | Apaga snapshot antigo | Não, salvo Lixeira |
+
+- **Plano preso ao recurso:** só de achado acionável do último `waste` (até 24 h), com o estado atual relido pela role reader; tag de proteção e as precondições da SPEC §5.1 impedem o plano.
+- **Aprovação:** só no terminal (TTY), digitando o ID do recurso; presa ao `plan_hash` e com prazo (`approval_ttl_hours`). `reject` recusa ou revoga.
+- **Execução:** antes de assumir a role executor, confere hash, prazo, aprovador e se o recurso mudou; a sessão dura 900 s e só libera as ações do playbook no ARN do plano; cada chamada passa por `DryRun=True`; `--execute` é obrigatório para mudar algo; um plano só roda uma vez.
+- **Auditoria:** cada plano, aprovação, recusa e execução numa linha de `~/.secforge-finops/audit/audit.jsonl` com hash encadeado ([ADR-0016](docs/adr/0016-remediacao-deterministica-presa-ao-plano.md)).
+
 ## MCP server para o Claude (já disponível, a partir do código-fonte)
 
 Conversa sobre custos no Claude Code ou no Claude Desktop com os dados reais da conta, só leitura.
@@ -174,8 +199,10 @@ Instalado com `uv tool install`, basta `"command": "secforge-finops", "args": ["
 | `get_anomalies(days, explain)` | O relatório do `anomalies`; com `explain`, explicações do LLM se houver chave no ambiente do servidor |
 | `list_waste(min_savings_usd)` | O relatório do `waste` |
 | `get_recommendations(source)` | Só uma fonte: `hub`, `compute_optimizer` ou `savings_plans` |
+| `propose_remediation(finding_id)` | Só com `remediation.enabled`: cria um plano **pendente** e devolve o comando de aprovação |
+| `get_plan_status(plan_id)` | Só com `remediation.enabled`: status do plano |
 
-- **Só leitura:** nenhuma tool altera a conta, aprova ou executa; `propose_remediation` chega na F7 e aprovar continua só na CLI ([ADR-0013](docs/adr/0013-mcp-server-somente-leitura.md)).
+- **Nada muda na conta:** nenhuma tool altera recursos, aprova ou executa; `propose_remediation` só grava um plano pendente local, e aprovar e executar continuam só na CLI ([ADR-0013](docs/adr/0013-mcp-server-somente-leitura.md), [ADR-0016](docs/adr/0016-remediacao-deterministica-presa-ao-plano.md)).
 - **Custo:** os limites de `aws.ce_max_calls_per_run` e `cloudwatch_max_metrics_per_run` valem para a sessão inteira do servidor, com cache. Esgotado o limite, reinicie o servidor.
 - **Dados:** cada resultado traz o Markdown (os mesmos números da CLI) e o JSON, com IDs de conta mascarados. Nomes de recurso e serviço chegam ao modelo do cliente.
 
@@ -207,7 +234,7 @@ AWS_PROFILE=secforge-finops-reader claude        # abra o Claude Code com a role
 | `/custos [mtd\|last-month\|7d] [agrupamento]` | Resumo de custos com variação e previsão |
 | `/anomalia [id] [dias]` | Contribuintes, eventos do CloudTrail e causa provável |
 | `/desperdicio [mínimo-usd]` | Desperdício priorizado por economia |
-| `/plano <id-do-achado>` | Prepara a remediação para você decidir; os planos com aprovação chegam na `v0.2.0` |
+| `/plano <id-do-achado>` | Cria um plano pendente (com `remediation.enabled`) e mostra o `secforge-finops approve <plan-id>` para você rodar; nunca aprova nem executa |
 
 - **`finops-guard`** (hook `PreToolUse` em `Bash`, `Read`, `Grep` e `Glob`; só biblioteca padrão do Python 3.9+): o modelo decide o que quer fazer, o guard decide o que pode rodar. Na AWS CLI passam só leituras (`describe-`, `get-`, `list-`, `lookup-`, `search-`); escrita, `assume-role`, leituras que devolvem segredo, `--cli-input-json` e afins são negados, inclusive escondidos em `bash -c`, `$(...)`, `xargs`, `env`, caminho absoluto ou opções globais antes do serviço. Também nega `boto3` com verbo de escrita, `terraform apply`, `cdk deploy`, `pulumi up`, leitura de `~/.aws/credentials`, caches de SSO e `.env`, listagem do ambiente e `secforge-finops approve` / `execute --execute`. Pergunta antes de Cost Explorer pela CLI (é pago; o MCP tem cache) e de `--profile`/`--region` fora da configuração. Nunca aprova nada: sem objeção, fica em silêncio e valem as suas permissões ([ADR-0015](docs/adr/0015-modo-claude-code-com-guard-que-so-restringe.md)).
 - **Escopo:** em `~/.claude`, o guard vale para todos os projetos do Claude Code na máquina (por exemplo, bloqueia `terraform apply` e `cat .env` em qualquer repositório). Para limitar, instale com `--claude-dir <diretório>/.claude` e abra o Claude Code nesse diretório.
@@ -231,6 +258,7 @@ Detalhes em [`ROADMAP.md`](ROADMAP.md).
 - [Arquitetura](docs/architecture.md) e [modelo de ameaças](docs/threat-model.md)
 - [Decisões (ADRs)](docs/adr/README.md)
 - [Agendamento](docs/agendamento.md) — cron, systemd timer e Agendador do Windows
+- [Remediação](docs/remediacao.md) — playbooks, role executor, aprovação e auditoria
 - [Progresso](docs/progress.md)
 - [Como contribuir](CONTRIBUTING.md) · [Segurança](SECURITY.md) · [Código de conduta](CODE_OF_CONDUCT.md)
 
