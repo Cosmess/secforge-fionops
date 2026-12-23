@@ -8,9 +8,9 @@ Registro do estado real e ponto de retomada entre sessões. Só entra aqui o que
 
 **Última atualização:** 2026-12-23
 
-**Onde paramos:** F0 a F8 mergeadas (PRs #2 a #11), checklist do operador (#12), README em quatro idiomas (#13) e a `v0.2.0` marcada, a primeira versão com tag (inclui o escopo da `v0.1.0`). O teste do operador rodou numa conta AWS real em 23/12/2026 (registro abaixo); o Slack ficou só nos testes automatizados, por decisão do operador.
+**Onde paramos:** F0 a F8 mergeadas, `v0.2.0` (primeira tag, inclui o escopo da `v0.1.0`) e `v0.2.1` com os achados do teste do operador corrigidos (PRs #15 a #19): guard cobrindo tools `mcp__*`, plano substituído quando o recurso muda, conta mascarada no Slack, máscara do MCP sem pegar ID de plano, fração de centavo e prazos legíveis. O Slack segue só com testes automatizados, por decisão do operador.
 
-**Próximo passo:** a `v0.2.1` com os problemas conhecidos do CHANGELOG, um `fix/...` por item, começando pelos dois de prioridade alta: o `finops-guard` cobrir tools de MCP/plugin que executam shell, e o `plan` substituir um plano aprovado cujo recurso mudou.
+**Próximo passo:** nenhum compromisso aberto. Candidatos, na ordem do ROADMAP ("Depois da v0.2.0"): publicação no PyPI e a calibração dos scanners com uso real. Particularidade aprendida: não encadear `gh pr merge` depois de `gh pr checks --watch` sem conferir o resultado (a PR #17 entrou com um job vermelho, intermitente).
 
 **Particularidades do ambiente (macOS):**
 - Python: usar `/opt/homebrew/bin/python3.14`. O `python3` do PATH pertence ao venv de outro projeto e não deve ser usado.
