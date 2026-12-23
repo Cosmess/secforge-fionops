@@ -489,6 +489,6 @@ $ python3 claude/hooks/finops-guard-test claude/hooks/finops-guard
 finops-guard: 169/169 casos ok
 ```
 
-CI da PR #11: (preencher com o run).
+CI da PR #11 ([run 51226472433](https://github.com/Cosmess/secforge-fionops/actions/runs/51226472433)): Testes (Python 3.12) e (Python 3.14), Auditoria de dependências (`pip-audit` com `slack-bolt` e `slack-sdk`) e Varredura de segredos, todos `pass`.
 
 Não verificado: o listener conectado a um workspace real (Socket Mode, ack em 3 s, `respond` substituindo a mensagem), a aparência da mensagem no Slack e o manifest importado de verdade.
